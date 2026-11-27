@@ -3,9 +3,9 @@
 // overrides), sent by api/stock-sync.js ?job=morning on Mondays — the same
 // run and the same gathered data as the Today push digest.
 //
-// Revenue here is ORDERS PLACED (Stripe + bank transfer, gross, before
-// refunds / fees), last Monday–Sunday against the week before; the
-// dashboard's Analytics tab stays the source for net, refund-adjusted figures.
+// Revenue here is ORDERS PLACED (Stripe + bank transfer) in £ as landed, less
+// refunds (feed netGbp; before fees), last Monday–Sunday against the week
+// before; the dashboard's Analytics tab stays the source for fees / payouts.
 //
 // buildWeeklySummary(data, now) → {subject, html, text}   (pure, tested)
 // sendWeeklySummary({...data, now, dryRun}) → {sent, to, subject, html?, error?}  (never throws)
@@ -40,9 +40,11 @@ function revenue(orders, w) {
   for (const o of orders) {
     const d = String(o.date || '').slice(0, 10);
     if (!d || d < w.from || d > w.to) continue;
-    const amt = Number(o.amount) || 0;
+    // £ as landed, net of partial refunds (feed netGbp, 2026-11-27); a euro
+    // order not yet settled (no £ figure) is still listed in €.
+    const amt = o.netGbp != null ? Number(o.netGbp) : Number(o.amount) || 0;
     r.orders++;
-    if (o.symbol === '€') { r.eur += amt; continue; }
+    if (o.netGbp == null && o.symbol === '€') { r.eur += amt; continue; }
     r.gbp += amt;
     if (isClub(o)) r.club += amt; else r.retail += amt;
     if (o.payment === 'bank-transfer') r.bank += amt;
@@ -81,7 +83,7 @@ export function buildWeeklySummary({ state, feed, clubs, today, stock }, now = n
   const html = layout(`
     ${heading(`Week of ${esc(range)}`)}
     ${feed ? '' : para('⚠ The order feed could not be read this morning — revenue below is incomplete.', subduedStyle)}
-    ${sectionTitle('Sales — orders placed (before refunds)')}
+    ${sectionTitle('Sales — orders placed (in £, less refunds)')}
     ${detailTable([
       { label: 'Revenue', value: `${gbp(rl.gbp)}${rl.eur ? ` + €${rl.eur.toFixed(2)}` : ''} <span style="color:${COLORS.grey};">· ${esc(delta(rl.gbp, rp.gbp))}</span>`, bold: true },
       { label: 'Orders', value: `${rl.orders} <span style="color:${COLORS.grey};">(week before: ${rp.orders})</span>` },
@@ -107,7 +109,7 @@ export function buildWeeklySummary({ state, feed, clubs, today, stock }, now = n
     ${sectionTitle(`Low stock (≤ ${LOW_STOCK})`)}
     ${stock ? list(low.slice(0, 12).map((r) => `${esc(r.handle)} <b>${esc(r.size)}</b>: ${Number(r.quantity)}`)) : para('Stock file unavailable this morning.', subduedStyle)}
     ${button('Open the dashboard', dashboardUrl)}
-    <p style="font-family:${FONTS.body};font-size:11px;color:${COLORS.grey};margin:0;">Sent every Monday at 7am UTC. Revenue is orders placed (Stripe + bank transfer), gross — see Analytics for net and refunds.</p>
+    <p style="font-family:${FONTS.body};font-size:11px;color:${COLORS.grey};margin:0;">Sent every Monday at 7am UTC. Revenue is orders placed (Stripe + bank transfer) in pounds as received, less refunds — see Analytics for fees and payouts.</p>
   `);
 
   const text = [

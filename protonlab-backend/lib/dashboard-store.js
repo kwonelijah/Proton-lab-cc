@@ -258,6 +258,30 @@ export function invoiceDeal(orders, names) {
   if (hits.length > 1) { const open = hits.filter((o) => o.stage !== 'delivered'); return open.length === 1 ? open[0] : null; }
   return null;
 }
+// Why an invoice must NOT be attached to this deal automatically (2026-11-27),
+// or '' when it is safe. A club-shop deal's members already paid through
+// Stripe — a full invoice there would count the money twice; a deal that
+// already carries another invoice (or is already paid) is a different job.
+export function invoiceConflict(o, no) {
+  if (!o) return '';
+  if (o.paidVia === 'stripe') return 'paid through the club shop';
+  if (o.invoiceNo && o.invoiceNo !== no) return `already has invoice ${o.invoiceNo}`;
+  if (o.invoicePaidDate && o.invoiceNo !== no) return 'already marked paid';
+  return '';
+}
+// Attach invoice `no` to a deal. A NEW invoice number always starts unpaid —
+// a paid date is never inherited from an earlier invoice.
+export function applyInvoice(o, { no, total, date, doc }) {
+  o.docs = Array.isArray(o.docs) ? o.docs : [];
+  if (doc && !o.docs.some((d) => d && d.blob && doc.blob && d.blob.path === doc.blob.path)) o.docs.push(doc);
+  const fresh = o.invoiceNo !== no;
+  o.paidVia = 'invoice'; o.invoiceNo = no;
+  if (total != null && Number.isFinite(Number(total))) o.invoiceAmount = Number(total).toFixed(2);
+  if (date) o.invoiceSentDate = date;
+  if (fresh || !o.invoicePaidDate) o.invoicePaidDate = '';
+  o.updated = new Date().toISOString().slice(0, 10);
+  return o;
+}
 export async function stateSnapshot() { return (await readState()).doc; }
 export async function patchMetaExported(fn) { return patchMeta(fn); }
 

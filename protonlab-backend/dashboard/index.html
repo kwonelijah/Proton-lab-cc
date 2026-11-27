@@ -1288,6 +1288,16 @@ const KEY = "proton_orders_v6";   /* v6: refunds not double-counted in Aberdeen/
             Stripe/manual orders that feed one (clubHandle set / club ≠ Proton Lab).
    retail = Summer 2026 stock sold on protonlab.cc: Stripe/manual orders with no club.
    Every KPI, export and stock movement classifies through this one helper. */
+/* Money in £ (2026-11-27): a web-shop order's revenue is what landed in
+   Stripe in pounds (euro orders at that day's rate — feed amountGbp/netGbp,
+   fx) less any refund, so a partial refund reduces revenue by exactly the
+   amount refunded. Manual / bank-transfer orders are already £. */
+function fxOf(o){ const f=+(o&&o.fx); return f>0? f : 1; }
+function revGbp(o){
+  if(!o) return 0;
+  if(o.netGbp!=null && o.netGbp!=="") return +o.netGbp||0;
+  return (+o.amount||0) - (o.refunded==="partial"? (+o.refundedAmount||0) : 0);
+}
 function streamOf(o){
   if(o && o.pipelineId) return "custom";                  /* custom-kit parcel record (ship via web shop) */
   if(o && o.stage!==undefined) return "custom";          /* pipeline order */
@@ -1369,13 +1379,14 @@ function renderRetailKPIs(el){
   const transit = rows.filter(o=>o.dispatchedAt && !wsIsDelivered(o)).length;
   const m = today().slice(0,7);
   const month = rows.filter(o=>(o.date||"").slice(0,7)===m);
-  const rev = list=>list.reduce((a,o)=>a+(+o.amount||0),0);
+  const rev = list=>list.reduce((a,o)=>a+revGbp(o),0);
   const pl = retailPL(month);
+  const yearRev = retailYearRevenue();
   const stockUnits = (typeof stockState!=="undefined" && stockState && stockState.rows)? stockState.rows.reduce((a,r)=>a+(+r.quantity||0),0) : null;
   el.innerHTML = `
     <div class="kpi accent"><div class="label">Processing</div><div class="val">${processing}</div><div class="sub">retail orders awaiting dispatch</div></div>
     <div class="kpi"><div class="label">In transit</div><div class="val">${transit}</div><div class="sub">dispatched, not yet delivered</div></div>
-    <div class="kpi"><div class="label">Revenue this month</div><div class="val">${gbp(rev(month))}</div><div class="sub">${ws.data?`${gbp(rev(rows))} over the last ${ws.data.since} days`:ws.loading?"loading from Stripe…":"Stripe orders not loaded"}</div></div>
+    <div class="kpi"><div class="label">Revenue this month</div><div class="val">${gbp(rev(month))}</div><div class="sub">${ws.data?`${gbp(yearRev!=null? yearRev : rev(rows))} over the last ${ws.data.since} days`:ws.loading?"loading from Stripe…":"Stripe orders not loaded"}</div></div>
     <div class="kpi"><div class="label">Gross profit this month</div><div class="val">${month.length?gbp(pl.profit):"—"}</div><div class="sub">${pl.uncosted?`${pl.uncosted} order${pl.uncosted===1?"":"s"} with un-costed items`:month.length?"revenue − cost of goods − postage":"set unit costs on the Stock tab"}</div></div>
     <div class="kpi"><div class="label">Stock units</div><div class="val">${stockUnits==null?"—":stockUnits.toLocaleString()}</div><div class="sub">${stockUnits==null?"open the Stock tab to load":"on hand, all sizes"}</div></div>`;
 }
@@ -1600,7 +1611,7 @@ function payAudit(){
     const s=stripeAggOf(o, o.id);
     const collected=s? +s.agg.collected||0 : 0, awaiting=s? +s.agg.awaiting||0 : 0, nStripe=s? s.agg.orders : 0;
     let shopHint=null;   /* unlinked order whose club name is a club shop with Stripe orders */
-    if(!s && ws.data){ const e=csClubFor(o.club); if(e){ const all=csOrdersFor(e); if(all.length) shopHint={ entry:e, orders:all.length, revenue:all.reduce((x,y)=>x+(+y.amount||0),0) }; } }
+    if(!s && ws.data){ const e=csClubFor(o.club); if(e){ const all=csOrdersFor(e); if(all.length) shopHint={ entry:e, orders:all.length, revenue:all.reduce((x,y)=>x+revGbp(y),0) }; } }
     const hasInvoiceDoc=(o.docs||[]).some(d=>/invoice/i.test(d.label||"") && !/proforma|\bPI\b/i.test(d.label||""));
     const diff=+(rev-collected).toFixed(2);
     let suggest="", amount=0, certain=false, why="";
@@ -1767,7 +1778,8 @@ function stripeAggOf(o, oid){
   const n=String(o.webshopClub||"").trim().toLowerCase(); if(!n) return null;
   const entry=csClubs().find(c=>c.name.trim().toLowerCase()===n || c.handle===n); if(!entry) return null;
   const wkey=csKeyOf(entry);
-  const linked=csWindows(wkey).find(w=>w.orderId===(oid||o.id)) || csCurrentWindow(wkey);
+  const dw=csDealWindow(wkey, oid||o.id); if(dw.blocked) return null;
+  const linked=dw.win;
   return { agg:csAggregate(csWindowOrders(entry, linked? linked.id : "")), label: linked? csWindowLabel(linked) : "all orders", entry };
 }
 /* Editor: the invoice fields show only for "invoice"; when chosen, the amount
@@ -1969,6 +1981,13 @@ function csEnsureWindowFor(o){
    names and addresses flow in like any club order). The completed order and
    its window are left exactly as they were. Invoice orders (no web shop) keep
    the old behaviour: a copy with the same products to confirm. */
+/* A repeat order copies the club and its contact details (contact, email,
+   phone, parcel address) but never the old order's money: payment method,
+   invoice number / amount / sent / paid dates, the shipping and discounts
+   synced from the old club window (club shops also drop the old window's
+   synced discount and the old costs) (2026-11-27 — a copied
+   paid date made Analytics count the reorder as already paid). */
+const REORDER_CLEAR = { paidVia:"", invoiceAmount:"", invoicePaidDate:"", invoiceNo:"", invoiceSentDate:"", shippingCollected:null };
 async function reorderOrder(id){
   const o=orders.find(x=>x.id===id); if(!o) return;
   const t=today();
@@ -1979,7 +1998,8 @@ async function reorderOrder(id){
     if(!confirm(`Create a repeat order for ${base}?\n\nThis adds a new pipeline order (Discussion) with the same club details but no products, and a new order window on the ${entry.name} club page linked to it. "${o.club}" and its window stay as they are.`)) return;
     const clone={...o, id:uid(), stage:"discuss", created:t, updated:t, club:base+" (reorder)",
       items:[], qty:"", value:"", cost:"", designFee:"", postageEvri:"", freightCost:"", intlParcelsCost:"",
-      factoryOrder:"", tracking:"", deliveredDate:"", followup:"", docs:[], shipViaWebshop:false, parcel:null, dispatchedAt:"",
+      factoryOrder:"", tracking:"", deliveredDate:"", followup:"", docs:[], shipViaWebshop:false, dispatchedAt:"",
+      ...REORDER_CLEAR, discount:"", discountSynced:false,
       next:"Set the new order window dates on the club page", nextDate:""};
     delete clone.postageEvriAuto;
     orders.unshift(clone); save();
@@ -1990,10 +2010,12 @@ async function reorderOrder(id){
     return;
   }
   if(!confirm(`Create a repeat order for ${o.club} in the pipeline?`)) return;
-  const clone={...o, id:uid(), stage:"discuss", deliveredDate:"", followup:"", tracking:"", shipViaWebshop:false, parcel:null, dispatchedAt:"",
+  const clone={...o, id:uid(), stage:"discuss", deliveredDate:"", followup:"", tracking:"", shipViaWebshop:false, dispatchedAt:"",
+    ...REORDER_CLEAR,
     next:"Confirm repeat-order sizes & quantities", nextDate:"", created:t, updated:t,
     club:base+" (reorder)",
-    items:(o.items||[]).map(i=>({...i})), docs:(o.docs||[]).map(d=>({...d}))};
+    items:(o.items||[]).map(i=>({...i})), docs:(o.docs||[]).filter(d=>!/^invoice\b/i.test(String(d.label||""))).map(d=>({...d}))};
+  delete clone.postageEvriAuto;
   orders.unshift(clone); save(); setView("board");
   alert(`Repeat order for ${clone.club} added to the pipeline (Discussion).`);
 }
@@ -2373,15 +2395,20 @@ function wsSetKey(){
   ws.data=null; ws.error=""; renderWebshop();
 }
 
-async function wsLoad(){
+/* opts.full (2026-11-27): no 90-day window — every order of the year, for
+   Overview periods longer than 90 days and the retail CSV. Kept for the rest
+   of the session (ws.full) so it isn't fetched twice. */
+async function wsLoad(opts){
+  opts = opts||{};
   const key = localStorage.getItem(WS_KEY_STORE);
   if(!key){ ws.error="nokey"; paintWebshop(); return; }
   ws.loading=true; paintWebshop();
   try{
-    const res = await fetch(`${BACKEND}/api/admin?key=${encodeURIComponent(key)}&format=json&since=${WS_SINCE_DAYS}&window=${WS_WINDOW_DAYS}`);
+    const full = opts.full || ws.full;
+    const res = await fetch(`${BACKEND}/api/admin?key=${encodeURIComponent(key)}&format=json&since=${WS_SINCE_DAYS}${full? "" : "&window="+WS_WINDOW_DAYS}`);
     if(res.status===403){ ws.error="badkey"; ws.data=null; }
     else if(!res.ok){ ws.error="Backend error ("+res.status+") — try again."; }
-    else{ ws.data = await res.json(); ws.error=""; }
+    else{ ws.data = await res.json(); ws.error=""; if(full) ws.full=true; }
   }catch(e){ ws.error="Could not reach the backend — check your connection."; }
   ws.loading=false; paintWebshop();
 }
@@ -2393,6 +2420,15 @@ function renderWebshop(){
 
 function wsGroupLabel(club){ return club ? club : "Proton Lab — Main Shop"; }
 /* Stripe + manual, merged into the awaiting/dispatched shape of the API. */
+/* Retail revenue over the feed's year in £ (2026-11-27): the server's total
+   (all retail orders of the last WS_SINCE_DAYS days, £ as landed, less
+   refunds — even those outside the 90-day list) + manual retail orders of the
+   same period. null until the feed is loaded. */
+function retailYearRevenue(){
+  if(!(ws.data&&ws.data.totals)) return null;
+  const from=new Date(Date.now()-(ws.data.since||WS_SINCE_DAYS)*86400e3).toISOString().slice(0,10);
+  return ws.data.totals.retailRevenue + manualOrders.filter(o=>streamOf(o)==="retail" && String(o.date||"").slice(0,10)>=from).reduce((s,o)=>s+revGbp(o),0);
+}
 function wsCombined(){
   const stripeData = ws.data || { awaiting:[], dispatched:[], since:60 };
   return {
@@ -2439,14 +2475,14 @@ function retailProfitOf(o){
   const c=retailCogsOf(o), p=retailPostageOf(o);
   const costed = !c.noLines && !c.uncosted.length;
   return { cogs:c.cogs, uncosted:c.uncosted, noLines:c.noLines, postage:p.postage, postageSource:p.source, costed,
-           profit: costed? (+o.amount||0)-c.cogs-(p.postage||0) : null };
+           profit: costed? revGbp(o)-c.cogs-(p.postage||0) : null };
 }
 /* P&L of a set of retail orders. Costs are summed as recorded — un-costed
    orders count 0 and are reported so the gap is visible, never hidden. */
 function retailPL(rows){
   const out={orders:rows.length, revenue:0, shipping:0, cogs:0, postage:0, costed:0, uncosted:0, postageMissing:0};
   for(const o of rows){
-    out.revenue+=+o.amount||0; if(o.shippingAmount!=null) out.shipping+=+o.shippingAmount||0;
+    out.revenue+=revGbp(o); if(o.shippingAmount!=null) out.shipping+=(+o.shippingAmount||0)*fxOf(o);
     const r=retailProfitOf(o);
     out.cogs+=r.cogs; out.postage+=r.postage||0;
     if(r.costed) out.costed++; else out.uncosted++;
@@ -2454,14 +2490,15 @@ function retailPL(rows){
   }
   out.profit=out.revenue-out.cogs-out.postage; return out;
 }
-function wsExportRetailCSV(){
+async function wsExportRetailCSV(){
+  if(ws.data && ws.data.window && !ws.full) await wsLoad({ full:true });   /* the export covers the whole year, not the 90-day list */
   const d=wsCombined();
   const rows=d.awaiting.concat(d.dispatched).filter(o=>streamOf(o)==="retail").sort((a,b)=>String(b.date||"").localeCompare(String(a.date||"")));
-  const cols=["id","date","status","customer","email","items","amount","shippingAmount","discountAmount","cogs","postage","profit","service","country","promoCode","manual"];
+  const cols=["id","date","status","customer","email","items","currency","amount","refunded","revenueGbp","shippingAmount","discountAmount","cogs","postage","profit","service","country","promoCode","manual"];
   const esc2=v=>`"${String(v??"").replace(/"/g,'""')}"`;
   const lines=[cols.join(",")].concat(rows.map(o=>{
     const r=retailProfitOf(o), st=!o.dispatchedAt?"processing":wsIsDelivered(o)?"delivered":"dispatched";
-    const m={id:o.id, date:(o.date||"").slice(0,10), status:st, customer:o.name, email:o.email, items:o.items, amount:o.amount,
+    const m={id:o.id, date:(o.date||"").slice(0,10), status:st, customer:o.name, email:o.email, items:o.items, currency:o.symbol==="€"?"EUR":"GBP", amount:o.amount, refunded:o.refundedAmount||"", revenueGbp:revGbp(o).toFixed(2),
       shippingAmount:o.shippingAmount??"", discountAmount:o.discountAmount??"", cogs:r.costed? r.cogs.toFixed(2) : "",
       postage:r.postage!=null? (+r.postage).toFixed(2) : "", profit:r.profit!=null? r.profit.toFixed(2) : "",
       service:wsServiceOf(o), country:(o.addr&&o.addr.country)||"", promoCode:o.promoCode||"", manual:o.manual?"yes":""};
@@ -2540,7 +2577,7 @@ function wsOrderRowHTML(o, actions, opts){
         <td>${esc(o.name)}<br><span class="proton-spec" style="text-transform:none">${esc(o.email||"")}</span></td>
         <td style="white-space:normal;min-width:200px">${esc(o.items)}</td>
         <td>${esc(o.place)}</td>
-        <td class="num">${o.pipelineId? `<span class="proton-spec" style="text-transform:none" title="Invoiced to the club — see the pipeline order">on invoice</span>` : "£"+(+o.amount).toLocaleString()}${rp? `<br><span class="proton-spec" style="text-transform:none">${rp.profit!=null? "profit "+gbp2(rp.profit) : rp.noLines? "" : "un-costed"}</span>` : ""}</td>
+        <td class="num">${o.pipelineId? `<span class="proton-spec" style="text-transform:none" title="Invoiced to the club — see the pipeline order">on invoice</span>` : (o.symbol||"£")+(+o.amount).toLocaleString()}${o.refunded==="partial"? `<br><span class="proton-spec" style="text-transform:none">−${o.symbol||"£"}${esc(o.refundedAmount)} refunded</span>` : ""}${rp? `<br><span class="proton-spec" style="text-transform:none">${rp.profit!=null? "profit "+gbp2(rp.profit) : rp.noLines? "" : "un-costed"}</span>` : ""}</td>
         <td class="acts">${actions}</td>
       </tr>`+detail;
 }
@@ -2620,9 +2657,8 @@ function paintWebshop(){
   const processing = data.awaiting.filter(o=>!wsIsClubOrder(o));
   const dispOnly = data.dispatched.filter(o=>!wsIsClubOrder(o) && !wsIsDelivered(o));
   const delivered = data.dispatched.filter(o=>!wsIsClubOrder(o) && wsIsDelivered(o));
-  const revenue = (ws.data&&ws.data.totals)
-    ? ws.data.totals.retailRevenue + manualOrders.filter(o=>!wsIsClubOrder(o)).reduce((s,o)=>s+(+o.amount||0),0)   /* server total for the whole year + manual orders */
-    : processing.concat(dispOnly, delivered).reduce((s,o)=>s+(+o.amount||0),0);   /* bank-transfer orders count from placement, paid or not */
+  const yr = retailYearRevenue();
+  const revenue = yr!=null? yr : processing.concat(dispOnly, delivered).reduce((s,o)=>s+revGbp(o),0);   /* bank-transfer orders count from placement, paid or not */
   const refundedList = ((ws.data&&ws.data.refunded)||[]).filter(o=>!wsIsClubOrder(o));
   const sub = ws.sub || "processing";
   const subList = sub==="dispatched"? dispOnly : sub==="delivered"? delivered : sub==="refunded"? refundedList : processing;
@@ -3071,7 +3107,7 @@ function wsOpenEdit(id, repaint){
   ensureWsEditModal();
   wsEdit={o, repaint: repaint||paintWebshop};
   document.getElementById("weTitle").textContent="Edit "+o.ref;
-  document.getElementById("weSub").textContent=`${o.name}${o.email?" · "+o.email:""}${o.club?" · "+o.club:""} · £${(+o.amount).toLocaleString()} paid`;
+  document.getElementById("weSub").textContent=`${o.name}${o.email?" · "+o.email:""}${o.club?" · "+o.club:""} · ${o.symbol||"£"}${(+o.amount).toLocaleString()} paid`;
   weRenderItems(o.lineItems||[], o);
   const a=o.addr||{};
   set("we_name", o.shippingName||o.name); set("we_line1",a.line1); set("we_line2",a.line2); set("we_city",a.city); set("we_state",a.state); set("we_postal",a.postal_code);
@@ -3348,7 +3384,7 @@ function renderLinkedOrders(club){
     return `<div class="li-row" data-id="${esc(o.id)}" style="justify-content:space-between;cursor:pointer" title="Open in the Web Shop tab">
       <span style="flex:0 0 auto"><strong>${esc(o.ref)}</strong>${o.manual?` <span class="tag invoice">Manual</span>`:""} — ${esc(o.name)}</span>
       <span style="flex:1 1 200px;min-width:160px" class="proton-spec">${esc(o.items||"")}</span>
-      <span class="proton-spec" style="text-transform:none;flex:0 0 auto">£${(+o.amount).toLocaleString()} · ${status} ↗</span>
+      <span class="proton-spec" style="text-transform:none;flex:0 0 auto">${o.symbol||"£"}${(+o.amount).toLocaleString()} · ${status} ↗</span>
     </div>`;
   }).join("");
   box.querySelectorAll(".li-row[data-id]").forEach(r=>r.addEventListener("click",()=>wsJumpTo(r.dataset.id)));
@@ -3536,6 +3572,16 @@ function csDeleteWindow(key, winId){ clubShopData.windows[key]=csWindows(key).fi
 function csWindowLabel(w){ return w.label || (w.start&&w.end? fmtDate(w.start)+" – "+fmtDate(w.end) : "New window"); }
 /* The window a visitor would call "the" window: covering today, else the
    most recent past one, else the next upcoming. */
+/* The club window behind a pipeline deal: its own linked window, else the
+   club's current one — unless that window is linked to a DIFFERENT live deal
+   (a repeat order's window must never feed the original order's value,
+   shipping or payment check — 2026-11-27, EBF). {blocked:true} = none. */
+function csDealWindow(key, oid){
+  const own=csWindows(key).find(w=>w.orderId===oid); if(own) return { win:own };
+  const cur=csCurrentWindow(key);
+  if(cur && cur.orderId && cur.orderId!==oid && orders.some(x=>x.id===cur.orderId && !x.deleted)) return { blocked:true };
+  return { win:cur };
+}
 function csCurrentWindow(key){
   const list=csWindows(key); if(!list.length) return null;
   const t=today();
@@ -3723,10 +3769,10 @@ function csAggregate(list){
   const items=new Map();
   let units=0, revenue=0, shipping=0, discount=0, noLineItems=0, awaiting=0, awaitingCount=0, collected=0;
   for(const o of list){
-    const amt = +o.amount||0;
+    const amt = revGbp(o), fx = fxOf(o);   /* £, less refunds */
     revenue += amt;
-    if(o.shippingAmount!=null) shipping += +o.shippingAmount||0;
-    if(o.discountAmount!=null) discount += +o.discountAmount||0;
+    if(o.shippingAmount!=null) shipping += (+o.shippingAmount||0)*fx;
+    if(o.discountAmount!=null) discount += (+o.discountAmount||0)*fx;
     if(o.payment==="bank-transfer" && !o.paid){ awaiting += amt; awaitingCount++; }
     else collected += amt;
     const lis = Array.isArray(o.lineItems)? o.lineItems.filter(l=>l&&(l.handle||l.name)) : null;
@@ -3793,7 +3839,9 @@ function csSyncPipeline(o, oid){
   /* Scope to this pipeline order's own window (orderId link), falling back
      to the club's current window — a relaunch never counts the old shop. */
   const wkey = csKeyOf(entry);
-  const linked = csWindows(wkey).find(w=>w.orderId===oid) || csCurrentWindow(wkey);
+  const dw = csDealWindow(wkey, oid);
+  if(dw.blocked){ editAgg=null; renderValueHint(); return; }
+  const linked = dw.win;
   const agg = csAggregate(csWindowOrders(entry, linked? linked.id : ""));
   /* Money the members actually paid, for the value reconciliation + the
      shipping-collected revenue line. Stripe discounts (promo codes) come off
@@ -5348,6 +5396,10 @@ function renderOverview(){
   if(!ws.data && !ws.error && !ws.loading && localStorage.getItem(WS_KEY_STORE)) wsLoad().then(()=>{ if(view==="overview") renderOverview(); });
   const pk=OV_PERIODS.some(p=>p[0]===uiState.ovPeriod)? uiState.ovPeriod : "month";
   const r=ovRange(pk), periodName=OV_PERIODS.find(x=>x[0]===pk)[1];
+  /* Periods that reach back past the 90-day order list need every order of
+     the year (2026-11-27) — fetched once, then the Overview repaints. */
+  const ovNeedsFull = (pk==="quarter"||pk==="ytd"||pk==="all") && ws.data && ws.data.window && !ws.full;
+  if(ovNeedsFull && !ws.loading) wsLoad({ full:true }).then(()=>{ if(view==="overview") renderOverview(); });
   const delivered=orders.filter(o=>o.stage==="delivered" && ovIn(customCompletionDate(o), r));
   const pipeline=orders.filter(o=>o.stage!=="delivered");
   const c=customPL(delivered), p=customPL(pipeline);
@@ -5364,7 +5416,7 @@ function renderOverview(){
     <div class="toolbar" style="padding:0 0 14px"><span class="proton-eyebrow">Overview · custom kit and retail side by side</span><div class="spacer"></div>
       <div class="seg" id="ovSeg">${OV_PERIODS.map(([k,l])=>`<button data-period="${k}"${k===pk?' class="active"':""}>${l}</button>`).join("")}</div></div>
     <div class="kpis" style="padding:0 0 18px">
-      <div class="kpi"><div class="label">Revenue</div><div class="val">${gbp(total.revenue)}</div><div class="sub">${esc(periodName)} · both streams</div></div>
+      <div class="kpi"><div class="label">Revenue</div><div class="val">${gbp(total.revenue)}</div><div class="sub">${esc(periodName)} · both streams${ovNeedsFull? " · loading older retail orders…" : ""}</div></div>
       <div class="kpi accent"><div class="label">Profit</div><div class="val">${gbp(total.profit)}</div><div class="sub">${pct(total.profit,total.revenue)} margin · costs as recorded</div></div>
       <div class="kpi"><div class="label">Custom share</div><div class="val">${share.toFixed(0)}%</div><div class="sub">of revenue · ${c.orders} custom / ${rt.orders} retail orders</div></div>
     </div>
@@ -6268,11 +6320,15 @@ async function evImportReview(text, fileName){
    chosen deal (number, amount, sent date, unpaid) and clears it. */
 function plLinkInvoice(no){
   const v = ((plHealth&&plHealth.unmatchedInvoices)||[]).find(x=>x.no===no); if(!v) return;
-  const deals = orders.filter(o=>o && !o.deleted).sort((a,b)=>(a.stage==="delivered")-(b.stage==="delivered") || String(a.club||"").localeCompare(String(b.club||"")));
+  const deals = orders.filter(o=>o && !o.deleted).sort((a,b)=>(b.id===v.suggest)-(a.id===v.suggest) || (a.stage==="delivered")-(b.stage==="delivered") || String(a.club||"").localeCompare(String(b.club||"")));
+  /* Held invoices (2026-11-27): the closest deal is listed first with why it
+     wasn't attached automatically. On a club-shop deal the invoice should be
+     only the part the club pays itself, or Analytics counts it twice. */
+  const dealNote = o=> o.paidVia==="stripe"? " · club shop" : o.invoiceNo? " · has invoice "+o.invoiceNo : "";
   const panel = plSheetShow(`Invoice ${esc(no)}`, `${v.total!=null? esc(gbp(v.total))+" · " : ""}${esc(v.client||"")}`,
-    `<p class="pl-empty" style="margin:0 0 6px">Choose the deal this invoice belongs to.</p>
+    `<p class="pl-empty" style="margin:0 0 6px">${v.reason? "Not attached automatically: "+esc(v.reason)+". " : ""}Choose the deal this invoice belongs to. On a club-shop deal, only link an invoice for the part the club pays itself.</p>
      <input type="search" class="pl-inv-filter" placeholder="Filter deals…" aria-label="Filter deals">
-     <div class="pl-inv-list">${deals.map(o=>`<button type="button" class="pl-inv-deal" data-id="${esc(o.id)}"><b>${esc(o.club||"Untitled")}</b><span>${esc((stageMap[o.stage]||{}).name||o.stage||"")}</span></button>`).join("")}</div>`);
+     <div class="pl-inv-list">${deals.map(o=>`<button type="button" class="pl-inv-deal" data-id="${esc(o.id)}"><b>${esc(o.club||"Untitled")}</b><span>${esc(((stageMap[o.stage]||{}).name||o.stage||"")+dealNote(o))}</span></button>`).join("")}</div>`);
   plSheetId = "invoice";
   const f = panel.querySelector(".pl-inv-filter");
   f.oninput = ()=>{ const q=f.value.trim().toLowerCase(); panel.querySelectorAll(".pl-inv-deal").forEach(b=>b.hidden = !!q && !b.textContent.toLowerCase().includes(q)); };

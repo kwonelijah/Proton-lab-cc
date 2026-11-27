@@ -88,6 +88,22 @@ test('unmatched → waits in usage.unmatchedInvoices → invoice-link attaches i
   assert.equal((await call({ method: 'GET', query: { action: 'usage' }, headers: S })).body.unmatchedInvoices.length, 0);
 });
 
+test('invoice upload: a club-shop deal or a deal with another invoice is held for Today, with the reason', async () => {
+  reset();
+  await store.saveSections([{ section: 'orders', baseVersion: 0, data: [
+    { id: 'c1', club: 'UCL Cycling', stage: 'production', paidVia: 'stripe', docs: [] },
+    { id: 'c2', club: 'Edinburgh Bike Fitting RT', stage: 'order', paidVia: 'invoice', invoiceNo: '00031', invoicePaidDate: '2026-03-01', docs: [] },
+  ] }], { user: 't' });
+  const a = await upload({ no: '00041', total: 6000, client: 'UCL Cycling' });
+  assert.deepEqual([a.body.matched, a.body.held], [false, 'paid through the club shop']);
+  const b = await upload({ no: '00042', total: 620, client: 'Edinburgh Bike Fitting RT' });
+  assert.equal(b.body.held, 'already has invoice 00031');
+  const st = await store.stateSnapshot();
+  assert.equal(st.sections.orders.data.find((o) => o.id === 'c1').paidVia, 'stripe', 'deal untouched');
+  assert.deepEqual(st.meta.unmatchedInvoices.map((v) => [v.no, v.suggest, v.reason]), [
+    ['00041', 'c1', 'UCL Cycling — paid through the club shop'], ['00042', 'c2', 'Edinburgh Bike Fitting RT — already has invoice 00031']]);
+});
+
 test('invoice upload rejects non-PDF bodies and bad numbers', async () => {
   await seed();
   assert.equal((await upload({ no: '00039', client: 'Synergy Performance' }, Buffer.from('hello'))).code, 400);

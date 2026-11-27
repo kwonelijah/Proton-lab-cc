@@ -140,7 +140,7 @@
     // 7. Invoices uploaded from the Mac that matched no deal
     const unmatched = (Array.isArray(input.unmatchedInvoices) ? input.unmatchedInvoices : []).map((v) => ({
       id: 'invoice:' + v.no, title: `Invoice ${v.no}${v.client ? ' · ' + v.client : ''}`,
-      sub: `${v.total != null ? gbp(v.total) + ' · ' : ''}choose the deal`, severity: 'mid', target: { type: 'invoice', id: String(v.no) },
+      sub: `${v.total != null ? gbp(v.total) + ' · ' : ''}${v.reason ? 'held, ' + v.reason + ' · ' : ''}choose the deal`, severity: 'mid', target: { type: 'invoice', id: String(v.no) },
     }));
     sections.push({ key: 'invoices', title: 'Invoices to link', items: unmatched });
 

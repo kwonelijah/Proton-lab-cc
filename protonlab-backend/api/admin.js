@@ -90,7 +90,7 @@ import {
   restore as storeRestore,
   historyFor,
   patchOrder,
-  invoiceDeal,
+  invoiceDeal, invoiceConflict, applyInvoice,
   stateSnapshot,
   patchMetaExported as patchStateMeta,
 } from '../lib/dashboard-store.js';
@@ -519,7 +519,9 @@ export async function buildFeed(days = 60, { lookupContacts = true, window = 0 }
     payments = await stripe.paymentIntents
       // latest_charge (+ its refunds) is expanded so refunds show without extra
       // calls (2026-11-27): a fully refunded order leaves awaiting/dispatched.
-      .list({ created: { gte: sinceTs }, limit: 100, expand: ['data.latest_charge.refunds'] })
+      // Its balance_transaction gives the £ that landed (euro orders at that
+      // day's Stripe rate) → moneyGbp().
+      .list({ created: { gte: sinceTs }, limit: 100, expand: ['data.latest_charge.refunds', 'data.latest_charge.balance_transaction'] })
       .autoPagingToArray({ limit: 1000 });
   } catch (err) {
     console.error('Stripe list error:', err);
@@ -560,6 +562,7 @@ export async function buildFeed(days = 60, { lookupContacts = true, window = 0 }
       deliveredAt: meta.delivered_at || null,
       tracking: meta.tracking || null,
       ...refundInfo(p),
+      ...moneyGbp(p),
     };
     if (!entry.email || !entry.phone) needLookup.push(entry);
     if (entry.refunded === 'full') refunded.push(entry);
@@ -596,7 +599,8 @@ export async function buildFeed(days = 60, { lookupContacts = true, window = 0 }
   // on what is returned.
   const isClub = (o) => !!o.clubHandle || (!!o.club && o.club !== 'Proton Lab' && o.club !== 'N/A');
   const totals = { retailRevenue: 0, retailOrders: 0, days };
-  for (const o of awaiting.concat(dispatched)) if (!isClub(o)) { totals.retailRevenue += Number(o.amount) || 0; totals.retailOrders++; }
+  // £, net of partial refunds (full refunds are already out of both lists).
+  for (const o of awaiting.concat(dispatched)) if (!isClub(o)) { totals.retailRevenue += o.netGbp != null ? o.netGbp : (Number(o.amount) || 0); totals.retailOrders++; }
   totals.retailRevenue = Math.round(totals.retailRevenue * 100) / 100;
   let shown = { dispatched, refunded };
   if (window > 0) {
@@ -644,6 +648,28 @@ async function cachedFeed(days, window) {
   const feed = await buildFeed(days, { window });
   feedCache.set(k, { at: Date.now(), feed });
   return feed;
+}
+
+// Money in pounds (2026-11-27). Revenue is counted in GBP as it landed in the
+// Stripe balance: for a euro order that is the charge's balance_transaction
+// amount (converted at Stripe's rate on the day of payment); `fx` is that
+// rate (£ per unit of the order currency) and also converts the order's
+// shipping / discount / refunds. netGbp = paid − refunded (a partial refund
+// reduces revenue by exactly the amount refunded). GBP orders: fx = 1.
+export function moneyGbp(p) {
+  const ch = p.latest_charge && typeof p.latest_charge === 'object' ? p.latest_charge : null;
+  const bt = ch && ch.balance_transaction && typeof ch.balance_transaction === 'object' ? ch.balance_transaction : null;
+  const paidMinor = Number(p.amount_received || p.amount || 0);
+  let fx = 1;
+  if (p.currency && p.currency !== 'gbp') {
+    if (bt && bt.currency === 'gbp' && Number(ch.amount) > 0) fx = bt.amount / Number(ch.amount);
+    else if (bt && bt.exchange_rate) fx = Number(bt.exchange_rate);
+    else return { fx: null, amountGbp: null, refundedGbp: null, netGbp: null };   // not settled yet — £ unknown
+  }
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const refundedMinor = ch ? Number(ch.amount_refunded || 0) : 0;
+  const amountGbp = r2(paidMinor / 100 * fx), refundedGbp = r2(refundedMinor / 100 * fx);
+  return { fx: Math.round(fx * 1e6) / 1e6, amountGbp, refundedGbp, netGbp: r2(amountGbp - refundedGbp) };
 }
 
 // Refund state from the expanded latest charge: 'full' | 'partial' | null,
@@ -722,29 +748,24 @@ export default async function handler(req, res) {
         const orders = doc.sections?.orders?.data || [];
         const already = orders.find((o) => o && o.invoiceNo === no) || (doc.meta?.unmatchedInvoices || []).find((v) => v.no === no);
         if (already) return res.status(200).json({ ok: true, duplicate: true, no, order: already.id || null });
-        const deal = invoiceDeal(orders, [info.client, info.billTo]);
+        const found = invoiceDeal(orders, [info.client, info.billTo]);
+        const conflict = invoiceConflict(found, no);
+        const deal = conflict ? null : found;   // club-shop / already-invoiced deals go to Today to confirm
         const up = await uploadDoc({ orderId: deal ? deal.id : 'unmatched-invoices', name: `Invoice_${no}.pdf`, type: 'application/pdf', body });
         if (up.error) return res.status(up.status || 400).json({ error: up.error });
         const docEntry = { label: `Invoice ${no}`, link: `/api/admin?action=doc&path=${encodeURIComponent(up.path)}`,
           blob: { path: up.path, size: up.size, type: up.type, name: up.name, at: new Date().toISOString(), by: auth.user.u } };
         if (deal) {
-          const r = await patchOrder(deal.id, (o) => {
-            o.docs = Array.isArray(o.docs) ? o.docs : [];
-            o.docs.push(docEntry);
-            o.paidVia = 'invoice'; o.invoiceNo = no;
-            if (Number.isFinite(total)) o.invoiceAmount = total.toFixed(2);
-            o.invoiceSentDate = date;
-            if (!o.invoicePaidDate) o.invoicePaidDate = '';
-            o.updated = new Date().toISOString().slice(0, 10);
-          }, { user: auth.user.u });
+          const r = await patchOrder(deal.id, (o) => applyInvoice(o, { no, total: Number.isFinite(total) ? total : null, date, doc: docEntry }), { user: auth.user.u });
           if (r.error) return res.status(r.status || 500).json({ error: r.error });
           return res.status(200).json({ ok: true, no, matched: true, order: deal.id, club: deal.club });
         }
         await patchStateMeta((meta) => {
           meta.unmatchedInvoices = (meta.unmatchedInvoices || []).filter((v) => v.no !== no);
-          meta.unmatchedInvoices.push({ no, total: Number.isFinite(total) ? total : null, date, client: String(info.client || info.billTo || '').slice(0, 80), doc: docEntry });
+          meta.unmatchedInvoices.push({ no, total: Number.isFinite(total) ? total : null, date, client: String(info.client || info.billTo || '').slice(0, 80), doc: docEntry,
+            ...(found ? { suggest: found.id, reason: `${found.club} — ${conflict}` } : {}) });
         });
-        return res.status(200).json({ ok: true, no, matched: false });
+        return res.status(200).json({ ok: true, no, matched: false, ...(conflict ? { held: conflict } : {}) });
       } catch (err) { console.error('invoice upload failed', err?.message); return res.status(500).json({ error: 'Invoice upload failed' }); }
     }
     // {action:'invoice-link', no, order} — Today's "choose the deal" for an
@@ -756,15 +777,7 @@ export default async function handler(req, res) {
         const doc = await stateSnapshot();
         const v = (doc.meta?.unmatchedInvoices || []).find((x) => x.no === no);
         if (!v) return res.status(404).json({ error: 'That invoice is no longer waiting' });
-        const r = await patchOrder(String(req.body.order || ''), (o) => {
-          o.docs = Array.isArray(o.docs) ? o.docs : [];
-          if (v.doc) o.docs.push(v.doc);
-          o.paidVia = 'invoice'; o.invoiceNo = no;
-          if (v.total != null) o.invoiceAmount = Number(v.total).toFixed(2);
-          o.invoiceSentDate = v.date;
-          if (!o.invoicePaidDate) o.invoicePaidDate = '';
-          o.updated = new Date().toISOString().slice(0, 10);
-        }, { user: auth.user.u });
+        const r = await patchOrder(String(req.body.order || ''), (o) => applyInvoice(o, { no, total: v.total, date: v.date, doc: v.doc }), { user: auth.user.u });
         if (r.error) return res.status(r.status || 500).json({ error: r.error });
         await patchStateMeta((meta) => { meta.unmatchedInvoices = (meta.unmatchedInvoices || []).filter((x) => x.no !== no); });
         return res.status(200).json({ ok: true, no, order: r.order.id });
