@@ -31,7 +31,7 @@ export async function get(pathname) {
   OPS().get++;
   if (!S().has(pathname)) return null;
   const text = S().get(pathname);
-  return { statusCode: 200, headers: {}, stream: new Blob([bytes(text)]).stream(), blob: { pathname, url: url(pathname), contentType: T().get(pathname) || 'application/json', size: bytes(text).length, etag: E().get(pathname) || '"e0"' } };
+  return { statusCode: 200, headers: {}, stream: new Blob([bytes(text)]).stream(), blob: { pathname, url: url(pathname), contentType: T().get(pathname) || 'application/json', size: bytes(text).length, etag: 'W/' + (E().get(pathname) || '"e0"') } };   // the GET header etag is NOT the one ifMatch checks (as in production)
 }
 export async function list(opts = {}) {
   OPS().list++;
@@ -42,7 +42,7 @@ export async function list(opts = {}) {
 export async function head(pathname) {
   OPS().head++;
   if (!S().has(pathname)) throw new Error('BlobNotFoundError');
-  return { pathname, url: url(pathname), size: S().get(pathname).length };
+  return { pathname, url: url(pathname), size: S().get(pathname).length, etag: E().get(pathname) || '"e0"' };
 }
 export async function del(pathnames) {
   OPS().del++;

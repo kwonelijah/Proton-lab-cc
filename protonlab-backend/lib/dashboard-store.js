@@ -24,7 +24,7 @@
 //   dashboard/backups/session/<ISO>.json        (end of an editing session, 20 kept)
 //   dashboard/backups/restore/<ISO>.json        (taken before every restore, 10 kept)
 
-import { put, get, list, del } from '@vercel/blob';
+import { put, get, list, del, head } from '@vercel/blob';
 
 export const SECTIONS = ['orders', 'manual', 'planner', 'clubshops', 'retailcosts', 'analytics', 'stockAliases'];
 export const RECORD_SECTIONS = ['orders', 'manual'];
@@ -102,12 +102,27 @@ async function migrateLegacy() {
 }
 
 // → {doc, etag} (etag null when the state blob doesn't exist yet)
-export async function readState() {
+// forWrite (2026-11-27): the ETag a conditional put is checked against comes
+// from the store's own metadata (head), taken BEFORE the content is read —
+// the GET response's etag header did not match it in production, so every
+// ifMatch write failed (state stuck at rev 1, retries burned the Blob quota).
+// head-first means a write landing between the two calls fails the ifMatch
+// and is retried, never silently overwritten.
+export async function readState({ forWrite = false } = {}) {
+  let metaEtag = null;
+  if (forWrite) {
+    pending.reads++;
+    try { metaEtag = (await head(STATE_PATH))?.etag || null; }
+    catch (err) { if (!/not.?found/i.test(String(err?.name || '') + String(err?.message || ''))) throw err; }
+  }
   const raw = await readText(STATE_PATH);
   if (!raw) return { doc: emptyDoc(), etag: null };
   const doc = JSON.parse(raw.text);
   doc.sections ||= {}; doc.history ||= []; doc.meta ||= {};
-  return { doc, etag: raw.etag };
+  return { doc, etag: forWrite ? (metaEtag || raw.etag) : raw.etag, getEtag: raw.etag };
+}
+function logPrecondition(where, st) {
+  console.error(`state write refused (${where}): ifMatch=${st.etag} get=${st.getEtag}`);
 }
 
 const publicSection = (x) => (x ? { version: x.version, updatedAt: x.updatedAt, updatedBy: x.updatedBy, data: x.data } : null);
@@ -159,7 +174,8 @@ export async function saveSections(changes, { user = 'unknown', history = [], fo
   const now = new Date().toISOString();
   const entries = cleanHistory(history, user, now);
   for (let attempt = 0; attempt < 4; attempt++) {
-    let { doc, etag } = await readState();
+    const st = await readState({ forWrite: true });
+    let { doc, etag } = st;
     if (!etag) {
       const migrated = await migrateLegacy();
       if (migrated) ({ doc, etag } = migrated);
@@ -186,7 +202,7 @@ export async function saveSections(changes, { user = 'unknown', history = [], fo
       else await putText(STATE_PATH, body, { allowOverwrite: false });
       return { ok: true, rev: doc.rev, versions, updatedAt: now, doc };
     } catch (err) {
-      if (isPrecondition(err) || isExists(err)) continue;   // someone else wrote — re-read and re-check
+      if (isPrecondition(err) || isExists(err)) { logPrecondition('save', st); continue; }   // someone else wrote — re-read and re-check
       throw err;
     }
   }
@@ -229,7 +245,8 @@ export async function usage() {
 // change on their next pull, or merge it on their next save (409 → merge3).
 export async function patchOrder(id, fn, { user = 'mac' } = {}) {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const { doc, etag } = await readState();
+    const st = await readState({ forWrite: true });
+    const { doc, etag } = st;
     if (!etag) return { error: 'No dashboard data yet', status: 404 };
     const sec = doc.sections.orders;
     const o = sec && Array.isArray(sec.data) ? sec.data.find((x) => x && x.id === id) : null;
@@ -239,7 +256,7 @@ export async function patchOrder(id, fn, { user = 'mac' } = {}) {
     doc.rev = (doc.rev || 0) + 1;
     foldUsage(doc.meta);
     try { await putText(STATE_PATH, JSON.stringify(doc), { allowOverwrite: true, ifMatch: etag }); return { ok: true, order: o, version: sec.version }; }
-    catch (err) { if (!isPrecondition(err)) throw err; }
+    catch (err) { if (!isPrecondition(err)) throw err; logPrecondition('patchOrder', st); }
   }
   return { error: 'Too many concurrent saves — try again', status: 503 };
 }
@@ -323,12 +340,13 @@ export async function measureStorage() {
 // Small meta-only update (ETag-safe, retried).
 async function patchMeta(fn) {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const { doc, etag } = await readState();
+    const st = await readState({ forWrite: true });
+    const { doc, etag } = st;
     if (!etag) return null;
     fn(doc.meta);
     foldUsage(doc.meta);
     try { await putText(STATE_PATH, JSON.stringify(doc), { allowOverwrite: true, ifMatch: etag }); return doc; }
-    catch (err) { if (!isPrecondition(err)) throw err; }
+    catch (err) { if (!isPrecondition(err)) throw err; logPrecondition('meta', st); }
   }
   return null;
 }
@@ -419,7 +437,7 @@ export async function restore(path, { sections = null, user = 'unknown' } = {}) 
   const want = (Array.isArray(sections) && sections.length ? sections : SECTIONS).filter(isSection);
   const pre = await snapshot({ reason: 'restore' });
   for (let attempt = 0; attempt < 4; attempt++) {
-    const { doc, etag } = await readState();
+    const { doc, etag } = await readState({ forWrite: true });
     const now = new Date().toISOString();
     const restored = [];
     for (const s of want) {

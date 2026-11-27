@@ -252,6 +252,7 @@
     clearTimeout(pushTimer);
     pushTimer = setTimeout(() => push(), PUSH_DELAY);
   }
+  let failStreak = 0;
   async function push(opts){
     opts = opts || {};
     const sections = Object.keys(meta.dirty);
@@ -286,7 +287,7 @@
               delete meta.dirty[w.s];
             }
           }
-          meta.syncedAt = new Date().toISOString(); saveMeta();
+          meta.syncedAt = new Date().toISOString(); saveMeta(); failStreak = 0;
           pushedSinceSnapshot = !(d.snapshot && (d.snapshot.ok || d.snapshot.skipped));
           return true;
         }
@@ -308,7 +309,10 @@
       if(String(e.message) === "signed out") return false;
       if(!navigator.onLine) setOffline(true);
       else status("warn", "Not saved yet — retrying", { label:"Retry", run:() => push() });
-      clearTimeout(pushTimer); pushTimer = setTimeout(() => push(), 15000);
+      /* Back off 15 s → 30 s → … → 10 min (2026-11-27): a save the server keeps
+         refusing must not hammer the Blob store (that used up the plan quota). */
+      const wait = Math.min(15000 * 2 ** failStreak, 600000); failStreak++;
+      clearTimeout(pushTimer); pushTimer = setTimeout(() => push(), wait);
       return false;
     }finally{
       inflight = false;
