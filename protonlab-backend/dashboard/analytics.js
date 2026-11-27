@@ -654,6 +654,7 @@ function anBankNorm(r){
 async function anLoadCache(){
   an.rows=(await anDb.all("orders")).filter(r=>r && !r.void).map(anBankNorm); an.refunds=await anDb.all("refunds"); an.disputes=await anDb.all("disputes"); an.loaded=true;
 }
+const AN_DEVICE_SYNC="proton_an_device_sync_v1";   /* this device's cache is complete up to here */
 async function anSync(opts){
   opts=opts||{};
   if(an.syncing) return;
@@ -661,9 +662,14 @@ async function anSync(opts){
   try{
     if(!ws.data && !ws.loading && localStorage.getItem(WS_KEY_STORE)) await wsLoad();
     if(!wsBackendCan("analytics")) throw new Error("The live backend doesn't have the analytics endpoint yet — merge the analytics branch, wait for the deploy, then Sync again.");
-    if(opts.full){ await anDb.clear(); anInputs.lastSync=null; anInputs.liteScanAt=null; }
-    const first=!anInputs.lastSync;
-    const since= first? anUnix(AN_START) : Math.floor(Date.parse(anInputs.lastSync)/1000)-86400;
+    /* The order cache is per device (IndexedDB) but anInputs travels with the
+       synced dashboard state — so "synced up to" is kept per device too
+       (2026-11-27: a new device inherited another's lastSync and only ever
+       fetched orders after it, losing April–October). */
+    if(opts.full){ await anDb.clear(); localStorage.removeItem(AN_DEVICE_SYNC); anInputs.lastSync=null; anInputs.liteScanAt=null; }
+    const devSync=localStorage.getItem(AN_DEVICE_SYNC);
+    const first=!devSync;
+    const since= first? anUnix(AN_START) : Math.floor(Date.parse(devSync)/1000)-86400;
     const got=await anWalk(since, {}, (n,u)=>{ an.status=`Syncing orders… ${n} so far (to ${fmtDate(new Date(u*1000).toISOString())})`; anPaintStatus(); });
     /* a bank-transfer order cancelled since the last sync comes back as { id, void:true } */
     const gone=got.orders.filter(r=>r.void).map(r=>r.id);
@@ -686,6 +692,7 @@ async function anSync(opts){
     if(first) anInputs.liteScanAt=new Date().toISOString();
     const st = got.serverTime? Date.parse(got.serverTime) : Date.now();
     anInputs.lastSync=new Date(st-5*60000).toISOString();   /* 5-minute overlap for Stripe list consistency */
+    localStorage.setItem(AN_DEVICE_SYNC, anInputs.lastSync);
     anSaveInputs();
     an.status="Reading balance, payouts and GA4…"; anPaintStatus();
     an.treasury=await anFetch({ scope:"treasury" }).catch(e=>({ error:e.message }));
