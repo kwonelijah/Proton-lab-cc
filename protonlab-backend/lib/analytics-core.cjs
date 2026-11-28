@@ -204,11 +204,23 @@ const AnalyticsCore = (() => {
   }
 
   // ── A3 AOV trend + rolling mean ───────────────────────────────────────────
+  /* AOV counts single customer orders only (2026-11-28): Stripe checkouts,
+     bank-transfer shop orders and manual retail orders. Club / custom-kit
+     invoices (source 'invoice' rows that aren't shop orders) and wholesale
+     are one large payment for many people and would inflate it. */
+  function isAovRow(r) {
+    if (!r) return false;
+    if (r.source === 'stripe' || r.source === 'lite') return true;
+    if (r.source === 'invoice') return r.paymentMethod === 'Bank transfer (shop)';
+    if (r.source === 'manual') return channelOfRow(r) === 'retail';
+    return false;
+  }
   function aovSeries(ctx, opts) {
     const g = opts.grain || 'day', b = seriesBase(opts), rollingDays = opts.rollingDays || 30;
     const n = b.zeros(), v = b.zeros();
     const chan = rowsByChannel(ctx.rows || [], opts.channel);
     for (const r of filterRows(ctx.rows, opts)) {
+      if (!isAovRow(r)) continue;
       const i = b.idx.get(bucketKey(rowDate(r), g)); if (i == null) continue;
       n[i] += 1; v[i] += num(r.grossGbp);
     }
@@ -216,10 +228,10 @@ const AnalyticsCore = (() => {
     const rolling = b.keys.map((k) => {
       const end = bucketEnd(k, g), start = addDays(end, -(rollingDays - 1));
       let c = 0, t = 0;
-      for (const r of chan) { const d = rowDate(r); if (d >= start && d <= end) { c++; t += num(r.grossGbp); } }
+      for (const r of chan) { if (!isAovRow(r)) continue; const d = rowDate(r); if (d >= start && d <= end) { c++; t += num(r.grossGbp); } }
       return c ? round2(t / c) : null;
     });
-    const all = filterRows(ctx.rows, opts);
+    const all = filterRows(ctx.rows, opts).filter(isAovRow);
     const current = all.length ? round2(sum(all, (r) => r.grossGbp) / all.length) : null;
     const baseline = opts.baseline != null ? num(opts.baseline) : 135;
     const rows = b.keys.map((k, i) => ({ bucket: k, orders: n[i], aov: aov[i], rolling: rolling[i] }));
@@ -504,7 +516,8 @@ const AnalyticsCore = (() => {
     const grossRange = sum(range, (r) => r.grossGbp);
     const refundedRange = sum(refundsIn(ctx, opts), (f) => f.amountGbp);
     const refundedOrders = range.filter((r) => num(r.refundedGbp) > 0).length;
-    const aov = range.length ? round2(grossRange / range.length) : null;
+    const aovRows = range.filter(isAovRow);   // single customer orders only (see isAovRow)
+    const aov = aovRows.length ? round2(sum(aovRows, (r) => r.grossGbp) / aovRows.length) : null;
     const baseline = opts.baseline != null ? num(opts.baseline) : 135;
     const gm = grossMargin(ctx, opts);
     const rr = repeatRate(ctx, opts);
@@ -582,7 +595,7 @@ const AnalyticsCore = (() => {
     dayKey, addDays, mondayOf, monthStart, monthEnd, daysBetween, bucketKey, bucketEnd, bucketsBetween, bucketLabel, rowDate, inRange,
     channelOfRow, channelOfMeta, attributionOfMeta, attributionBucket, attrLabel, isMetaSource, postcodeArea, regionCountry, skuMeta,
     filterRows, refundsIn,
-    revenueByChannel, ordersVsRevenue, aovSeries, cumulativeRevenue, bySku, sellThrough, newVsReturning, repeatRate, geo, attribution, roas, funnel, refundsBySku, payoutsSeries, turnoverAt, rolling12, cogsOfRow, grossMargin, kpis, currentWindow, clubCards, toCSV,
+    revenueByChannel, ordersVsRevenue, aovSeries, isAovRow, cumulativeRevenue, bySku, sellThrough, newVsReturning, repeatRate, geo, attribution, roas, funnel, refundsBySku, payoutsSeries, turnoverAt, rolling12, cogsOfRow, grossMargin, kpis, currentWindow, clubCards, toCSV,
   };
 })();
 if (typeof module === 'object' && module.exports) module.exports = AnalyticsCore;

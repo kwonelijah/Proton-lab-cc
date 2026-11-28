@@ -18,7 +18,7 @@
   'use strict';
   const RULES = { nextSoonDays: 2, windowClosingDays: 3, unpaidAfterDays: 5, stalledAfterDays: 14 };
   const STALL_EXEMPT = { delivered: 1, production: 1, delivery: 1 };   // waiting on the factory / post is not "stalled"
-  const STAGE_NAME = { contact: 'Initial Contact', discuss: 'Discussion', design: 'Design', order: 'Order Window', production: 'Production (CN)', delivery: 'Delivery Processing', delivered: 'Delivered' };
+  const STAGE_NAME = { contact: 'Initial Contact', discuss: 'Discussion', design: 'Design', order: 'Order Window', factory: 'Factory Processing', production: 'In Production', delivery: 'Delivery Processing', delivered: 'Delivered' };
 
   const ymd = (d) => new Date(d).toISOString().slice(0, 10);
   const addDays = (s, n) => { const d = new Date(s + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return ymd(d); };

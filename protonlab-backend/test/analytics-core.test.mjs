@@ -61,9 +61,11 @@ test('A2 / A3 / A6', () => {
   const o = core.ordersVsRevenue(ctx, { ...OCT, grain: 'month' });
   assert.deepEqual(o.orders, [5]); assert.deepEqual(o.revenue, [700.18]);
   const a = core.aovSeries(ctx, { ...OCT, grain: 'month' });
-  assert.equal(a.current, 157.24); assert.equal(a.baseline, 135); assert.equal(a.vsBaseline, 16.47);
-  assert.deepEqual(a.aov, [157.24]);
-  assert.equal(a.rolling[0], 157.24);          // trailing 30 days to 31 Oct = the same five orders
+  // AOV = single customer orders only (2026-11-28): the £297.50 wholesale
+  // invoice no longer counts — (101.99 + 95.70 + 90.99 + 200) / 4.
+  assert.equal(a.current, 122.17); assert.equal(a.baseline, 135); assert.equal(a.vsBaseline, -9.5);
+  assert.deepEqual(a.aov, [122.17]);
+  assert.equal(a.rolling[0], 122.17);          // trailing 30 days to 31 Oct = the same four orders
   const c = core.cumulativeRevenue(ctx, { ...OCT, target: 1000 });
   assert.equal(c.total, 700.18); assert.equal(c.keys.length, 31); assert.equal(c.target, 1000);
 });
@@ -152,12 +154,19 @@ test('F35 rolling 12-month turnover vs VAT threshold', () => {
   assert.equal(core.rolling12({ rows: [{ id: 'x', paidAt: '2026-10-01', grossGbp: 76000 }] }, { asOf: '2026-11-01' }).status, 'amber');
 });
 
+test('AOV ignores invoices and wholesale, keeps shop + retail orders', () => {
+  assert.equal(core.isAovRow({ source: 'stripe' }), true);
+  assert.equal(core.isAovRow({ source: 'invoice', paymentMethod: 'Bank transfer (shop)' }), true);
+  assert.equal(core.isAovRow({ source: 'invoice', paymentMethod: 'Bank transfer' }), false);
+  assert.equal(core.isAovRow({ source: 'wholesale' }), false);
+});
+
 test('gross margin + KPI tiles', () => {
   const gm = core.grossMargin(ctx, OCT);
   assert.equal(gm.revenue, 690.2); assert.equal(gm.cogs, 324); assert.equal(gm.margin, 53.06); assert.equal(gm.costed, 5); assert.equal(gm.uncosted, 0);
   const k = core.kpis(ctx, { ...OCT, asOf: '2026-11-01' });
   assert.equal(k.revenueMtd, 85); assert.equal(k.revenueLastMonth, 700.18); assert.equal(k.revenueDelta, -87.86);
-  assert.equal(k.ordersMtd, 1); assert.equal(k.aov, 157.24); assert.equal(k.aovVsBaseline, 16.47);
+  assert.equal(k.ordersMtd, 1); assert.equal(k.aov, 122.17); assert.equal(k.aovVsBaseline, -9.5);
   assert.equal(k.refundRate, 10.94); assert.equal(k.refundedRange, 86); assert.equal(k.refundedOrders, 1);
   assert.equal(k.repeat.rate, 16.67); assert.equal(k.balance.available, 412.5);
   assert.equal(k.rolling12.turnover, 866.18); assert.equal(k.roas.roas, 0.97);

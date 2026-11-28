@@ -511,7 +511,7 @@
   .td-item.sev-mid{border-left-color:var(--proton-black)}
   .td-clear{padding:28px 18px;border:1px dashed var(--line-hairline);border-radius:var(--r-md);color:var(--text-muted);text-align:center}
   body.pl-phone .td-title{font-size:21px}
-  body.pl-phone .pl-tabs button span{font-size:9px;letter-spacing:.04em}
+  body.pl-phone .pl-tabs button span{font-size:10.5px;letter-spacing:0}   /* HIG tab-bars: ~10 pt labels (was 9 px) */
 
   /* Global search (desktop) */
   .pl-search{position:relative;flex:1 1 200px;max-width:360px;min-width:150px;margin-left:20px}
@@ -798,6 +798,29 @@
   .pl-toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,16px);opacity:0;pointer-events:none;z-index:95;
     display:flex;align-items:center;gap:14px;background:var(--text-strong);color:var(--surface-page);font:600 14px var(--font-body);padding:10px 12px 10px 16px;border-radius:12px;box-shadow:var(--shadow-md);transition:opacity 160ms,transform 160ms;max-width:calc(100vw - 32px)}
   .pl-toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+  header #importBtn,header #exportBtn,header #csvBtn{display:none!important}   /* in Settings (2026-11-28) */
+  /* Analytics KPI tiles: 10 tiles → 5 per row on desktop, 2 on phone, no holes. */
+  @media (min-width:1100px){ body:not(.pl-phone) .an-kpis{grid-template-columns:repeat(5,minmax(0,1fr))!important} }
+  .pl-menu-h{margin:14px 4px 6px;font:600 13px var(--font-body);color:var(--text-muted)} .pl-menu-h:first-child{margin-top:2px}
+  /* Colour where it carries meaning (2026-11-28): Apple system colours, tuned
+     for light and dark. Red = overdue / late money, amber = due today, and
+     one hue per Today section so each list is recognisable at a glance. */
+  :root{--c-red:#D70015;--c-orange:#C93400;--c-amber:#B25000;--c-green:#248A3D;--c-blue:#0040DD;--c-indigo:#3634A3;--c-purple:#8944AB;--c-teal:#0071A4;--c-grey:#6C6C70}
+  @media (prefers-color-scheme: dark){ :root{--c-red:#FF6961;--c-orange:#FF9F0A;--c-amber:#FFD426;--c-green:#30DB5B;--c-blue:#409CFF;--c-indigo:#7D7AFF;--c-purple:#DA8FFF;--c-teal:#70D7FF;--c-grey:#AEAEB2} }
+  /* Coloured bars carry white text in light mode; the dark-mode hues are
+     light, so their labels switch to near-black for contrast. */
+  @media (prefers-color-scheme: dark){ .pl-bar{color:#111} .pl-bar .bt[contenteditable="true"]{border-bottom-color:#111} }
+  .td-dot{width:9px;height:9px;border-radius:50%;background:var(--td-c,var(--c-grey));flex:0 0 auto}
+  .td-k-next{--td-c:var(--c-blue)} .td-k-windows{--td-c:var(--c-orange)} .td-k-owed{--td-c:var(--c-green)}
+  .td-k-unpaid{--td-c:var(--c-red)} .td-k-awaiting{--td-c:var(--c-amber)} .td-k-dispatch{--td-c:var(--c-indigo)}
+  .td-k-returns{--td-c:var(--c-purple)} .td-k-invoices{--td-c:var(--c-teal)} .td-k-stalled{--td-c:var(--c-grey)}
+  .td-sec h3 .pill{background:color-mix(in srgb,var(--td-c,var(--c-grey)) 14%,transparent);color:var(--td-c,var(--text-data))}
+  .td-item.sev-mid,.td-sec > .td-row.sev-mid{box-shadow:inset 3px 0 0 var(--c-amber)}
+  .td-item.sev-high,.td-sec > .td-row.sev-high{box-shadow:inset 3px 0 0 var(--c-red)}
+  .td-item.sev-high span{color:var(--c-red)}
+  .td-sec > .td-row.sev-high .pl-done{color:var(--c-red)} .td-sec > .td-row.sev-mid .pl-done{color:var(--c-amber)}
+  /* Desktop: the lists use the full width in two columns. */
+  @media (min-width:1100px){ body:not(.pl-phone) .td-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;align-items:start} }
   .pl-toast span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .pl-toast button{all:unset;cursor:pointer;font-weight:700;padding:6px 10px;border-radius:8px;text-decoration:underline;text-underline-offset:3px}
   .pl-toast button:focus-visible{outline:2px solid var(--surface-page)}
@@ -863,7 +886,9 @@
   .pl-subnav{margin-right:auto}
   .pl-subnav[hidden]{display:none!important}
   body.pl-phone .pl-subnav{width:100%;display:flex} body.pl-phone .pl-subnav button{flex:1;min-height:36px}
-  body:is([data-view="today"],[data-view="overview"],[data-view="analytics"],[data-view="stock"],[data-view="planner"]) .toolbar #search{display:none}
+  /* The toolbar search filters pipeline deals only — shown on Board / Table /
+     Completed, hidden everywhere else (global search covers the rest). */
+  body[data-view]:not([data-view="board"]):not([data-view="table"]):not([data-view="completed"]) .toolbar #search{display:none}
   .ev-unmatched .ev-st,.ev-failed .ev-st{color:var(--signal);font-weight:600} .ev-match .ev-st{font-weight:600} .ev-dispatched td,.ev-no-tracking td{color:var(--text-muted)}
   .pl-inv-filter{width:100%;margin:4px 0 8px}
   .pl-inv-list{display:flex;flex-direction:column;gap:2px;max-height:55vh;overflow:auto}
@@ -1184,14 +1209,17 @@
 <script src="/sync-layer.js" defer></script>
 <script type="text/plain" id="pl-app">
 /* Monochrome stage ramp — light grey (early) → black (delivered) = pipeline progression */
+/* Stage colours are tokens (2026-11-28): one hue per stage, tuned for light
+   and dark (the old grey ramp's dark end vanished on dark surfaces). */
 const STAGES = [
-  {key:"contact",  name:"Initial Contact", color:"#C9C9C9"},
-  {key:"discuss",  name:"Discussion",      color:"#ABABA8"},
-  {key:"design",   name:"Design",          color:"#8E8E8B"},
-  {key:"order",    name:"Order Window",    color:"#5C5C5A"},   /* pricing agreed + order placed, merged 2026-11-01 (old "pricing" stage → "order" on load) */
-  {key:"production",name:"Production (CN)", color:"#2A2A28"},
-  {key:"delivery",  name:"Delivery Processing", color:"#1A1A19"},   /* landed in the UK — splitting, packing, posting (2026-11-01) */
-  {key:"delivered",name:"Delivered",       color:"#0A0A0A"},
+  {key:"contact",  name:"Initial Contact", color:"var(--c-grey)"},
+  {key:"discuss",  name:"Discussion",      color:"var(--c-teal)"},
+  {key:"design",   name:"Design",          color:"var(--c-purple)"},
+  {key:"order",    name:"Order Window",    color:"var(--c-orange)"},   /* pricing agreed + order placed, merged 2026-11-01 (old "pricing" stage → "order" on load) */
+  {key:"factory",  name:"Factory Processing", color:"var(--c-amber)"},   /* 2026-11-28: factory design + confirming pricing — still has tasks */
+  {key:"production",name:"In Production",  color:"var(--c-blue)"},     /* production email sent; waiting on the factory, no tasks */
+  {key:"delivery",  name:"Delivery Processing", color:"var(--c-indigo)"},   /* landed in the UK — splitting, packing, posting (2026-11-01) */
+  {key:"delivered",name:"Delivered",       color:"var(--c-green)"},
 ];
 const stageMap = Object.fromEntries(STAGES.map(s=>[s.key,s]));
 
@@ -1347,12 +1375,13 @@ function renderKPIs(){
   const active = orders.filter(o=>o.stage!=="delivered");
   const pipelineVal = active.reduce((s,o)=>s+(+o.value||0),0);
   const inProd = orders.filter(o=>o.stage==="production").length;
+  const inFactory = orders.filter(o=>o.stage==="factory").length;
   const inDelivery = orders.filter(o=>o.stage==="delivery").length;
   const overdue = orders.filter(o=>o.stage!=="delivered" && o.nextDate && o.nextDate < today()).length;
   el.innerHTML = `
     <div class="kpi"><div class="label">Active orders</div><div class="val">${active.length}</div><div class="sub">${orders.length} total tracked</div></div>
     <div class="kpi accent"><div class="label">Pipeline value</div><div class="val">£${pipelineVal.toLocaleString()}</div><div class="sub">open orders, ex-delivered</div></div>
-    <div class="kpi"><div class="label">In production</div><div class="val">${inProd}</div><div class="sub">at the factory now${inDelivery?` · ${inDelivery} in delivery processing`:""}</div></div>
+    <div class="kpi"><div class="label">In production</div><div class="val">${inProd}</div><div class="sub">waiting on the factory${inFactory?` · ${inFactory} in factory processing`:""}${inDelivery?` · ${inDelivery} in delivery processing`:""}</div></div>
     <div class="kpi"><div class="label">Overdue actions</div><div class="val">${overdue}</div><div class="sub">next-step past due</div></div>`;
 }
 /* Stock strip: what's on the shelf (2026-11-27). */
@@ -1607,7 +1636,7 @@ function payAudit(){
   const out=[];
   for(const o of orders){
     const rev=revenueOf(o);
-    if(!(rev>0) && !["production","delivery","delivered"].includes(o.stage)) continue;
+    if(!(rev>0) && !["factory","production","delivery","delivered"].includes(o.stage)) continue;
     const s=stripeAggOf(o, o.id);
     const collected=s? +s.agg.collected||0 : 0, awaiting=s? +s.agg.awaiting||0 : 0, nStripe=s? s.agg.orders : 0;
     let shopHint=null;   /* unlinked order whose club name is a club shop with Stripe orders */
@@ -4927,9 +4956,11 @@ function stockDropCancel(){
 const PLANNER_KEY = "proton_planner_v1";
 const PL_PX = 18;      /* px per day */
 const PL_DAYS = 91;    /* 13 Monday-start weeks per screen */
-const PHASE_FOR_STAGE = {design:"Design", order:"Order Window", production:"Production", delivery:"Shipping", delivered:"Delivered"};
-const PHASE_COLORS = {"Design":"#8E8E8B","Pricing":"#6E6E6E","Order Window":"#4A4A48","Production":"#2A2A28","Shipping":"#3A3A38","Delivered":"#0A0A0A"};
-const CLUB_TEMPLATE = [["Design",14],["Pricing",7],["Order Window",14],["Production",28],["Shipping",14],["Delivered",3]];
+const PHASE_FOR_STAGE = {design:"Design", order:"Order Window", factory:"Factory Processing", production:"Production", delivery:"Shipping", delivered:"Delivered"};
+const PHASE_COLORS = {"Design":"var(--c-purple)","Pricing":"var(--c-grey)","Order Window":"var(--c-orange)","Factory Processing":"var(--c-amber)","Production":"var(--c-blue)","Shipping":"var(--c-indigo)","Delivered":"var(--c-green)"};
+/* New club charts follow the pipeline (2026-11-28): pricing is confirmed in
+   Factory Processing, after the order window. Existing charts keep theirs. */
+const CLUB_TEMPLATE = [["Design",14],["Order Window",14],["Factory Processing",7],["Production",28],["Shipping",14],["Delivered",3]];
 
 function plannerNormalize(d){
   d = (d && typeof d === "object") ? d : {};
@@ -5074,14 +5105,14 @@ function plClubRows(ch){
   return ch.phases.slice().sort((a,b)=> a.start<b.start? -1 : 1)
     .map(p=>({type:"item", item:p, container:ch.phases, club:true, label:p.title,
               sub:fmtDate(p.start)+" → "+fmtDate(p.end),
-              bars:[plBar(p, PHASE_COLORS[p.title]||"#6E6E6E", {cur:p.title===cur})]}));
+              bars:[plBar(p, PHASE_COLORS[p.title]||"var(--c-grey)", {cur:p.title===cur})]}));
 }
 function plOverviewRows(){
-  return orders.filter(o=>["order","production","delivery"].includes(o.stage)).map(o=>{
+  return orders.filter(o=>["order","factory","production","delivery"].includes(o.stage)).map(o=>{
     const ch = plannerData.club[o.id], st = stageMap[o.stage]||{};
     return {type:"item", readonly:true, drill:o.id, label:o.club||"Untitled",
             sub: ch? (st.name||"") : "no plan yet",
-            bars: ch? ch.phases.map(p=>plBar(p, PHASE_COLORS[p.title]||"#6E6E6E")) : []};
+            bars: ch? ch.phases.map(p=>plBar(p, PHASE_COLORS[p.title]||"var(--c-grey)")) : []};
   });
 }
 
@@ -5116,7 +5147,7 @@ function plBarsHTML(bars, ro){
     const cls = "pl-bar"+(b.done?" done":"")+(b.cur?" cur":"")+(ro?" ro":"");
     const label = w > 54 ? `<span class="bt">${esc(b.title)}</span>` : "";
     const handles = ro ? "" : `<span class="h l"></span><span class="h r"></span>`;
-    return `<div class="${cls}" data-bid="${b.id}" title="${esc(b.title)} · ${fmtDate(b.start)} → ${fmtDate(b.end)}" style="left:${x}px;width:${Math.max(w,8)}px;background:${b.color||"#3A3A38"}">${handles}${label}</div>`;
+    return `<div class="${cls}" data-bid="${b.id}" title="${esc(b.title)} · ${fmtDate(b.start)} → ${fmtDate(b.end)}" style="left:${x}px;width:${Math.max(w,8)}px;background:${b.color||"var(--c-grey)"}">${handles}${label}</div>`;
   }).join("");
 }
 function plGanttHTML(rows, ro){
@@ -5453,14 +5484,16 @@ const AN_DB = "proton_analytics_db";           /* Stripe cache — rebuilt from 
 const AN_START = "2026-01-01";                 /* first day the sync walks from */
 const AN_WINDOW_DAYS = 30;                     /* one backend call per window (≤93 allowed) */
 const AN_LITE_EVERY_DAYS = 7;                  /* weekly re-scan of mutable fields (refunds, dispatch) */
-const AN_RANGES = [["7d","Last 7 days"],["30d","Last 30 days"],["90d","Last 90 days"],["ytd","Year to date"],["custom","Custom"]];
+const AN_RANGES = [["7d","Last 7 days"],["30d","Last 30 days"],["90d","Last 90 days"],["ytd","Year to date"],["all","All time"],["custom","Custom"]];
 const AN_CHANNELS = [["all","All"],["retail","Retail"],["club","Club shop"],["wholesale","Wholesale"]];
 const AN_GRAINS = [["auto","Auto"],["day","Daily"],["week","Weekly"],["month","Monthly"]];
 /* Fixed categorical order (never cycled): retail · club · wholesale · unattributed.
    Monochrome brand — identity is carried by lightness, a legend and direct
    labels; validated with the dataviz script (CVD ΔE ≥ 18 on every adjacent pair). */
 const AN_SERIES = { retail:"#2E5BFF", club:"#0A0A0A", wholesale:"#8A8A8A", unattributed:"#C9C9C9" };
-const AN_STATUS = { ok:"#1F6E2E", amber:"#C47F00", red:"#B3261E" };
+/* Status colours read from the light/dark tokens at draw time (2026-11-28). */
+const plCss = (n, fb)=>{ try{ return getComputedStyle(document.documentElement).getPropertyValue(n).trim() || fb; }catch(e){ return fb; } };
+const AN_STATUS = { get ok(){ return plCss("--c-green","#248A3D"); }, get amber(){ return plCss("--c-amber","#B25000"); }, get red(){ return plCss("--c-red","#D70015"); } };
 
 function anNormalizeInputs(d){
   d = (d && typeof d==="object")? d : {};
@@ -5814,13 +5847,13 @@ function renderToday(){
       <h2 class="td-title">${r.total? esc(r.summary) : "All clear"}</h2></div>
       ${(ws.loading||plTodayLoading)? `<span class="proton-spec">loading orders…</span>` : ws.error? `<span class="proton-spec" title="${esc(ws.error)}">web-shop orders unavailable</span>` : ""}</div>`;
   const sec = r.sections.filter(x=>x.items.length).map(x=>`
-    <section class="td-sec"><h3>${esc(x.title)} <span class="pill">${x.items.length}</span></h3>
+    <section class="td-sec td-k-${esc(x.key)}"><h3><i class="td-dot" aria-hidden="true"></i>${esc(x.title)} <span class="pill">${x.items.length}</span></h3>
       ${x.items.map(it=>{ const row=`<button type="button" class="td-item sev-${it.severity}" data-type="${esc(it.target.type)}" data-id="${esc(it.target.id)}">
         <b>${esc(it.title)}</b><span>${esc(it.sub)}</span></button>`;
         return (x.key==="next" && it.target.type==="pipeline")
           ? `<div class="td-row sev-${it.severity}"><button type="button" class="pl-done" data-done="${esc(it.target.id)}" aria-label="Mark next step for ${esc(it.title)} done" title="Mark done"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.7 2.7 5.3-5.5"/></svg></button>${row}</div>` : row; }).join("")}
     </section>`).join("");
-  el.innerHTML = plHealthBannerHTML() + head + (sec || `<div class="td-clear">Nothing overdue, no windows closing, nothing waiting to dispatch.</div>`);
+  el.innerHTML = plHealthBannerHTML() + head + (sec? `<div class="td-grid">${sec}</div>` : `<div class="td-clear">Nothing overdue, no windows closing, nothing waiting to dispatch.</div>`);
   el.querySelectorAll(".td-item").forEach(b=>b.addEventListener("click",()=>plTodayGo(b.dataset.type, b.dataset.id)));
 }
 function plTodayGo(type, id){
@@ -5962,26 +5995,41 @@ function plSheetShow(title, eyebrow, bodyHtml, bodyClass){
 }
 function plBack(panel){
   const h = panel.querySelector(".pl-sh-head > div");
-  const b = document.createElement("button"); b.type="button"; b.className="pl-back"; b.textContent="‹ More";
-  b.onclick = plOpenMore; h.prepend(b);
+  const b = document.createElement("button"); b.type="button"; b.className="pl-back"; b.textContent="‹ Settings";
+  b.onclick = plOpenSettings; h.prepend(b);
 }
+/* More (phone) = the views that aren't tabs + Settings + Sign out. Settings
+   (2026-11-28) holds the data tools that used to sit in the header and the
+   More list — backup file, import, server restore, CSV — plus app settings,
+   so they're one tap away but not always on screen. Desktop: the header
+   button opens Settings directly. */
 function plOpenMore(){
+  if(!plIsPhone()) return plOpenSettings();
   plSheetId = "more";
-  const phoneViews = plIsPhone()? PL_MORE.map(([v,l,d])=>`<button type="button" data-v="${v}" class="${view===v?"active":""}"><b>${l}</b><span>${d}</span></button>`).join("") : "";
+  const phoneViews = PL_MORE.map(([v,l,d])=>`<button type="button" data-v="${v}" class="${view===v?"active":""}"><b>${l}</b><span>${d}</span></button>`).join("");
   const panel = plSheetShow("More", "Proton Lab", `
       ${phoneViews}
-      <button type="button" data-sub="backups"><b>Backups &amp; restore</b><span>Nightly + end-of-session snapshots</span></button>
-      <button type="button" data-sub="usage"><b>Storage &amp; usage</b><span>Vercel Hobby allowance this month</span></button>
-      ${plIsInstalled()? "" : `<button type="button" data-sub="install"><b>Install as an app</b><span>Home screen / dock, full screen</span></button>`}
-      <button type="button" data-sub="notify"><b>Notifications</b><span>New orders + morning Today digest</span></button>
-      <button type="button" data-act="refresh"><b>Refresh data</b><span>Pull the latest from the server now</span></button>
-      <div class="pl-menu-row">
-        <button type="button" data-act="backup">Backup</button>
-        <button type="button" data-act="import">Import</button>
-        <button type="button" data-act="csv">CSV</button>
-      </div>
+      <button type="button" data-act="settings"><b>Settings</b><span>Backups, import / export, notifications, storage</span></button>
       <button type="button" data-act="signout" class="pl-signout">Sign out</button>`, "pl-menu");
   panel.querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>{ plCloseSheet(); setView(b.dataset.v); window.scrollTo(0,0); });
+  panel.querySelector('[data-act="settings"]').onclick = plOpenSettings;
+  panel.querySelector('[data-act="signout"]').onclick = ()=>{ plCloseSheet(); if(window.PL_SYNC) PL_SYNC.signOut(); };
+}
+function plOpenSettings(){
+  plSheetId = "settings";
+  const panel = plSheetShow("Settings", "Proton Lab", `
+      <h4 class="pl-menu-h">Data</h4>
+      <button type="button" data-act="backup"><b>Download backup file</b><span>Everything on this dashboard, as one file for your computer</span></button>
+      <button type="button" data-act="import"><b>Import a backup file</b><span>Load a downloaded backup file</span></button>
+      <button type="button" data-sub="backups"><b>Restore from server copy</b><span>Nightly and end-of-session copies kept on the server</span></button>
+      <button type="button" data-act="csv"><b>Export pipeline CSV</b><span>Every deal as a spreadsheet</span></button>
+      <h4 class="pl-menu-h">App</h4>
+      <button type="button" data-sub="notify"><b>Notifications</b><span>New orders and the morning Today digest</span></button>
+      ${plIsInstalled()? "" : `<button type="button" data-sub="install"><b>Install as an app</b><span>Home screen or dock, full screen</span></button>`}
+      <button type="button" data-sub="usage"><b>Storage and usage</b><span>Vercel Blob use this month</span></button>
+      <button type="button" data-act="refresh"><b>Refresh data</b><span>Pull the latest from the server now</span></button>
+`, "pl-menu");
+  if(plIsPhone()){ const h=panel.querySelector(".pl-sh-head > div"); const b=document.createElement("button"); b.type="button"; b.className="pl-back"; b.textContent="‹ More"; b.onclick=plOpenMore; h.prepend(b); }
   panel.querySelectorAll("[data-sub]").forEach(b=>b.onclick=()=>({ backups:plBackups, usage:plUsage, install:plInstallScreen, notify:plNotifyScreen })[b.dataset.sub]());
   panel.querySelectorAll("[data-act]").forEach(b=>b.onclick=async ()=>{
     const a = b.dataset.act;
@@ -5993,7 +6041,6 @@ function plOpenMore(){
     else if(a==="signout"){ if(window.PL_SYNC) PL_SYNC.signOut(); }
   });
 }
-
 /* ---------- Backups & restore ---------- */
 var PL_KIND = { session:"End of session", nightly:"Nightly", restore:"Before a restore" };
 var PL_SECTION_NAME = { orders:"Pipeline orders", manual:"Manual web-shop orders", planner:"Planner", clubshops:"Club-shop windows", retailcosts:"Retail costs", analytics:"Analytics inputs", stockAliases:"Stock name matches" };
@@ -6048,7 +6095,7 @@ async function plBackupDetail(path, label){
 /* ---------- Storage & usage meter ---------- */
 async function plUsage(){
   plSheetId = "usage";
-  const panel = plSheetShow("Storage & usage", "Vercel Hobby", `<div class="pl-empty">Loading…</div>`);
+  const panel = plSheetShow("Storage and usage", "Vercel Blob", `<div class="pl-empty">Loading…</div>`);
   plBackBtn(panel);
   const body = panel.querySelector(".pl-sh-body");
   try{
@@ -6064,7 +6111,7 @@ async function plUsage(){
       bar("Reads this month", d.reads, d.limits.reads, n) +
       bar("Writes this month", d.writes + d.lists, d.limits.writes, n) +
       (storage!=null? bar("Storage", storage, d.limits.storageBytes, gb) : `<div class="pl-note">Storage total is measured every Sunday night.</div>`) +
-      `<p class="pl-note">Estimates for ${esc(d.month)}. On the Hobby plan, going over any allowance pauses file storage for 30 days — the dashboard <i>and</i> bank-transfer checkout. Bars turn red at 70%.</p>`;
+      `<p class="pl-note">Estimates for ${esc(d.month)}. Measured against a monthly budget (the old Hobby allowance); on Pro, use beyond the plan's allowance is billed. Bars turn red at 70%.</p>`;
   }catch(e){ body.innerHTML = `<div class="pl-empty">Couldn't load usage (${esc(e.message)})</div>`; }
 }
 
@@ -6146,11 +6193,11 @@ async function plNotifyScreen(){
   paint();
 }
 
-/* Desktop: a "More" button in the header opens the same menu. */
+/* Desktop: a "Settings" button in the header opens Settings. */
 (function(){
   const spacer = document.querySelector("header .spacer");
   if(!spacer || document.getElementById("plMoreBtn")) return;
-  const b = document.createElement("button"); b.type="button"; b.className="btn"; b.id="plMoreBtn"; b.textContent="More";
+  const b = document.createElement("button"); b.type="button"; b.className="btn"; b.id="plMoreBtn"; b.textContent="Settings";
   b.onclick = plOpenMore;
   const exp = document.getElementById("importBtn"); (exp||spacer).before(b);
 })();

@@ -15,7 +15,7 @@ import { COLORS, FONTS, eyebrowStyle, bodyStyle, subduedStyle, heading, detailTa
 import { readStock } from './stock.js';
 
 const FROM = 'Proton Lab CC <noreply@protonlab.cc>';
-const STAGES = [['contact', 'Initial Contact'], ['discuss', 'Discussion'], ['design', 'Design'], ['order', 'Order Window'], ['production', 'Production (CN)'], ['delivery', 'Delivery Processing']];
+const STAGES = [['contact', 'Initial Contact'], ['discuss', 'Discussion'], ['design', 'Design'], ['order', 'Order Window'], ['factory', 'Factory Processing'], ['production', 'In Production'], ['delivery', 'Delivery Processing']];
 export const LOW_STOCK = 2;
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
