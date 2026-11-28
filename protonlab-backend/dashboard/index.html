@@ -5793,7 +5793,11 @@ function plHealthBannerHTML(){
   const bits = [];
   if(h.backupOk===false) bits.push(`Last night's backup failed${h.backupError? " ("+esc(h.backupError)+")" : ""}.`);
   if(h.stockSyncOk===false) bits.push(`Last night's stock sync failed${h.stockSyncError? " ("+esc(h.stockSyncError)+")" : ""}.`);
-  if(lv.level) bits.push(`Storage allowance at ${lv.pct}% this month (writes ${lv.writes}% · reads ${lv.reads}% · storage ${lv.storage}%). Going over blocks storage for 30 days.`);
+  if(lv.level) bits.push(`Storage use at ${lv.pct}% of this month's budget (writes ${lv.writes}% · reads ${lv.reads}% · storage ${lv.storage}%). Use beyond the plan's allowance is billed.`);
+  /* Stripe read cap (2026-11-28): the order feed reads at most 1,000 payments
+     a year; near it, older awaiting orders would stop showing. */
+  const sl = ws.data && ws.data.stripeList;
+  if(sl && sl.days>=365 && sl.pct>=80) bits.push(`Stripe payments this year: ${sl.count} of the ${sl.cap} the dashboard reads (${sl.pct}%). Past the limit, older awaiting orders stop showing — the fix is to read Stripe month by month.`);
   return bits.length? `<div class="pl-banner${(h.backupOk===false||h.stockSyncOk===false||lv.level>=90)?" bad":""}" role="status">${bits.join(" ")} <button type="button" class="pl-banner-more" onclick="plUsage()">Details</button></div>` : "";
 }
 function renderToday(){

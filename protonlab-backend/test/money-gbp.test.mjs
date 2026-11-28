@@ -63,3 +63,21 @@ test('weekly summary: a settled euro order counts in £, net of its partial refu
   assert.match(m.subject, /£126\.60 from 2 orders/);
   assert.doesNotMatch(m.html, /€60/);
 });
+
+test('contacts: looked up once, stamped on the PaymentIntent, never looked up again', async () => {
+  globalThis.__blob = new Map(); globalThis.__blobEtag = new Map(); globalThis.__blobAt = new Map();
+  globalThis.__stripe = { pis: [], sessions: [], lineItems: {}, refunds: [], disputes: [], payouts: [], balance: { available: [], pending: [] }, updates: [] };
+  globalThis.__stripe.pis.push(
+    { ...pi('pi_c1'), metadata: { items: '[]' } },
+    { ...pi('pi_c2'), metadata: { items: '[]' } },
+  );
+  globalThis.__stripe.sessions.push({ id: 'cs1', created: now - 3600, status: 'complete', payment_intent: 'pi_c1', customer_details: { email: 'z@example.com', phone: '+44 1', name: 'Zed' } });
+  const f1 = await buildFeed(365, {});
+  assert.equal(f1.awaiting.find((o) => o.id === 'pi_c1').email, 'z@example.com');
+  const ups = globalThis.__stripe.updates.map((u) => [u.id, u.params.metadata.contact_checked, u.params.metadata.customer_email || '']).sort();
+  assert.deepEqual(ups, [['pi_c1', '1', 'z@example.com'], ['pi_c2', '1', '']]);
+  globalThis.__stripe.updates = [];
+  const f2 = await buildFeed(365, {});
+  assert.equal(globalThis.__stripe.updates.length, 0, 'no second lookup');
+  assert.equal(f2.awaiting.find((o) => o.id === 'pi_c1').email, 'z@example.com', 'read from metadata now');
+});

@@ -165,7 +165,7 @@ function short(v) {
 
 // changes: [{section, baseVersion, data}]
 // → {ok, rev, versions:{s:n}} | {conflict, current:{s: section|null}} | {error, status}
-export async function saveSections(changes, { user = 'unknown', history = [], force = false } = {}) {
+export async function saveSections(changes, { user = 'unknown', history = [], force = false, snapshot: wantSnap = false } = {}) {
   if (!Array.isArray(changes) || !changes.length) return { error: 'No changes', status: 400 };
   for (const c of changes) {
     if (!isSection(c?.section)) return { error: `Unknown section "${String(c?.section).slice(0, 40)}"`, status: 400 };
@@ -195,12 +195,25 @@ export async function saveSections(changes, { user = 'unknown', history = [], fo
     doc.rev = (doc.rev || 0) + 1;
     if (entries.length) doc.history = capHistory(doc.history.concat(entries));
     foldUsage(doc.meta);
+    // Session snapshot folded into this save (2026-11-28): the lastSnapshot
+    // mark rides in the same state write and the snapshot file is this exact
+    // body — 2 writes, no extra reads (was state put + read + snapshot put +
+    // head/read/put to stamp the mark).
+    const last = doc.meta.lastSnapshot;
+    const snapDue = wantSnap && !(last && now && new Date(now) - new Date(last.at) < SNAPSHOT_MIN_GAP_MS);
+    const snapPath = snapDue ? `${BACKUP_PREFIX}session/${stamp(new Date(now))}.json` : null;
+    if (snapDue) doc.meta.lastSnapshot = { rev: doc.rev, at: now };
     const body = JSON.stringify(doc);
     if (body.length > MAX_STATE_BYTES) return { error: `Dashboard data is too large (${body.length} bytes)`, status: 413 };
     try {
       if (etag) await putText(STATE_PATH, body, { allowOverwrite: true, ifMatch: etag });
       else await putText(STATE_PATH, body, { allowOverwrite: false });
-      return { ok: true, rev: doc.rev, versions, updatedAt: now, doc };
+      let snap = wantSnap ? { skipped: 'recent' } : null;
+      if (snapDue) {
+        try { await putText(snapPath, body, { allowOverwrite: true }); snap = { ok: true, path: snapPath, rev: doc.rev }; }
+        catch (e) { snap = { error: e?.message }; }
+      }
+      return { ok: true, rev: doc.rev, versions, updatedAt: now, doc, snapshot: snap };
     } catch (err) {
       if (isPrecondition(err) || isExists(err)) { logPrecondition('save', st); continue; }   // someone else wrote — re-read and re-check
       throw err;
@@ -320,6 +333,9 @@ export async function recordHealth(patch) {
 // True the first time `key` is seen (e.g. 'usage-70:2026-11'), so a reminder
 // is pushed once per threshold per month.
 export async function markAlerted(key) {
+  // Read first: an alert already sent costs one read, never a write (2026-11-28).
+  const cur = (await readState()).doc;
+  if (cur.meta?.alerted?.[key]) return false;
   let first = false;
   await patchMeta((meta) => {
     meta.alerted = meta.alerted || {};

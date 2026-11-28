@@ -121,8 +121,8 @@ async function usageReminder(level, dryRun) {
   if (!level || !level.level) return null;
   const key = `usage-${level.level}:${new Date().toISOString().slice(0, 7)}`;
   if (dryRun || !(await markAlerted(key))) return null;
-  return notifyAll({ title: `Storage allowance at ${level.pct}% this month`,
-    body: `Vercel Blob (Hobby): writes ${level.writes}% · reads ${level.reads}% · storage ${level.storage}%. Going over blocks storage for 30 days.`,
+  return notifyAll({ title: `Storage use at ${level.pct}% of this month's budget`,
+    body: `Vercel Blob: writes ${level.writes}% · reads ${level.reads}% · storage ${level.storage}% of the monthly budget. Use beyond the plan's allowance is billed.`,
     url: '/dashboard#view=today', tag: 'usage' });
 }
 

@@ -66,7 +66,19 @@ export async function getBankOrder(id) {
 }
 
 // Every order, newest first (cancelled ones included — callers filter).
+// Cached per instance for 60 s (2026-11-28): every Orders open listed the
+// store (an advanced op) and read each order. Any create/update on this
+// instance clears it; another instance's change shows within a minute.
+const LIST_TTL_MS = 60_000;
+let listCache = null;
+export function clearBankListCache() { listCache = null; }
 export async function listBankOrders() {
+  if (listCache && Date.now() - listCache.at < LIST_TTL_MS) return listCache.rows.map((r) => ({ ...r }));
+  const rows = await listBankOrdersUncached();
+  listCache = { at: Date.now(), rows };
+  return rows.map((r) => ({ ...r }));
+}
+async function listBankOrdersUncached() {
   const paths = [];
   let cursor;
   do {
@@ -105,6 +117,7 @@ export async function createBankOrder(fields) {
     try {
       blobOps.writes++;
       await put(pathOf(id), JSON.stringify(rec), { ...BLOB_OPTS, allowOverwrite: false });
+      listCache = null;
       return rec;
     } catch (err) {
       lastErr = err;
@@ -123,6 +136,7 @@ export async function updateBankOrder(id, patch) {
   const next = { ...rec, ...(typeof patch === 'function' ? patch(rec) : patch), updatedAt: new Date().toISOString() };
   blobOps.writes++;
   await put(pathOf(id), JSON.stringify(next), { ...BLOB_OPTS, allowOverwrite: true });
+  listCache = null;
   return next;
 }
 

@@ -90,7 +90,7 @@ import {
   restore as storeRestore,
   historyFor,
   patchOrder,
-  invoiceDeal, invoiceConflict, applyInvoice,
+  invoiceDeal, invoiceConflict, applyInvoice, markAlerted,
   stateSnapshot,
   patchMetaExported as patchStateMeta,
 } from '../lib/dashboard-store.js';
@@ -511,6 +511,10 @@ async function handleLogin(req, res) {
 
 // The order feed (Stripe + bank-transfer orders, split awaiting/dispatched)
 // — the dashboard's JSON feed and the morning Today digest (api/stock-sync.js).
+// The feed reads at most this many PaymentIntents (every attempt in the
+// period counts, abandoned checkouts too). stripeList tells the dashboard how
+// close it is; 80% / 95% raise a Today banner + one push each (2026-11-28).
+export const STRIPE_LIST_CAP = 1000;
 export async function buildFeed(days = 60, { lookupContacts = true, window = 0 } = {}) {
   const sinceTs = Math.floor(Date.now() / 1000) - days * 86400;
 
@@ -522,7 +526,7 @@ export async function buildFeed(days = 60, { lookupContacts = true, window = 0 }
       // Its balance_transaction gives the £ that landed (euro orders at that
       // day's Stripe rate) → moneyGbp().
       .list({ created: { gte: sinceTs }, limit: 100, expand: ['data.latest_charge.refunds', 'data.latest_charge.balance_transaction'] })
-      .autoPagingToArray({ limit: 1000 });
+      .autoPagingToArray({ limit: STRIPE_LIST_CAP });
   } catch (err) {
     console.error('Stripe list error:', err);
     const e = new Error('Failed to read orders from Stripe'); e.status = 502; throw e;
@@ -564,7 +568,7 @@ export async function buildFeed(days = 60, { lookupContacts = true, window = 0 }
       ...refundInfo(p),
       ...moneyGbp(p),
     };
-    if (!entry.email || !entry.phone) needLookup.push(entry);
+    if ((!entry.email || !entry.phone) && !meta.contact_checked) needLookup.push(entry);
     if (entry.refunded === 'full') refunded.push(entry);
     else (meta.dispatched_at ? dispatched : awaiting).push(entry);
   }
@@ -621,10 +625,20 @@ export async function buildFeed(days = 60, { lookupContacts = true, window = 0 }
         try {
           const sessions = await stripe.checkout.sessions.list({ payment_intent: entry.id, limit: 1 });
           const cd = sessions.data[0]?.customer_details;
-          if (!cd) return;
-          if (!entry.email && cd.email) entry.email = cd.email;
-          if (!entry.phone && cd.phone) entry.phone = cd.phone;
-          if (entry.name === '—' && cd.name) entry.name = cd.name;
+          if (cd) {
+            if (!entry.email && cd.email) entry.email = cd.email;
+            if (!entry.phone && cd.phone) entry.phone = cd.phone;
+            if (entry.name === '—' && cd.name) entry.name = cd.name;
+          }
+          // Backfill once (2026-11-28): what was found is stamped on the
+          // PaymentIntent (customer_* like the webhook writes for new orders),
+          // and contact_checked stops the lookup on every later load even when
+          // the session had nothing more to give.
+          const md = { contact_checked: '1' };
+          if (entry.email) md.customer_email = entry.email;
+          if (entry.phone) md.customer_phone = entry.phone;
+          if (entry.name && entry.name !== '—') md.customer_name = entry.name;
+          await stripe.paymentIntents.update(entry.id, { metadata: md }).catch((e) => console.error('contact backfill failed', entry.id, e.message));
         } catch (err) {
           console.error('Session lookup failed for', entry.id, err.message);
         }
@@ -632,7 +646,19 @@ export async function buildFeed(days = 60, { lookupContacts = true, window = 0 }
     );
   }
 
-  return { awaiting, dispatched: shown.dispatched, refunded: shown.refunded, bank, since: days, window: window || null, totals };
+  const stripeList = { count: payments.length, cap: STRIPE_LIST_CAP, days, pct: Math.round(payments.length / STRIPE_LIST_CAP * 100) };
+  return { awaiting, dispatched: shown.dispatched, refunded: shown.refunded, bank, since: days, window: window || null, totals, stripeList };
+}
+
+// One push per threshold per month when the year's PaymentIntents near the
+// feed's read cap. Fix when it fires: read the year month by month (each
+// call has its own 1,000) or raise STRIPE_LIST_CAP — see CLAUDE.md.
+async function stripeCapReminder(sl) {
+  const level = sl.pct >= 95 ? 95 : 80;
+  if (!(await markAlerted(`stripecap-${level}:${new Date().toISOString().slice(0, 7)}`))) return;
+  await notifyAll({ title: `Stripe orders at ${sl.pct}% of the dashboard's read limit`,
+    body: `${sl.count} of ${sl.cap} payments in the last year. Past the limit, older awaiting orders stop showing — the fix is to read Stripe month by month.`,
+    url: '/dashboard#view=today', tag: 'stripecap' });
 }
 
 // 60-second per-instance cache of the JSON feed (2026-11-27): repeat opens
@@ -837,13 +863,12 @@ export default async function handler(req, res) {
       const b = req.body;
       const changes = Array.isArray(b.changes) ? b.changes : (b.section ? [{ section: b.section, baseVersion: b.baseVersion, data: b.data }] : []);
       try {
-        const r = await saveSections(changes, { user: auth.user.u, history: b.history, force: b.force === true });
+        const r = await saveSections(changes, { user: auth.user.u, history: b.history, force: b.force === true, snapshot: b.snapshot === true });
         if (r.conflict) return res.status(409).json({ ok: false, conflict: true, current: r.current, stale: r.stale });
         if (r.error) return res.status(r.status || 400).json({ error: r.error });
         const counts = {};
         for (const c of changes) counts[c.section] = countOf(c.data);
-        let snap = null;
-        if (b.snapshot === true) snap = await storeSnapshot().catch((err) => ({ error: err?.message }));
+        const snap = r.snapshot || null;   // taken inside the same save (lib/dashboard-store.js)
         return res.status(200).json({ ok: true, rev: r.rev, versions: r.versions, updatedAt: r.updatedAt, counts, snapshot: snap });
       } catch (err) {
         console.error('state-save failed', err?.message);
@@ -1451,11 +1476,12 @@ export default async function handler(req, res) {
   let feed;
   try { feed = req.query.format === 'json' ? await cachedFeed(days, window) : await buildFeed(days); }
   catch (err) { return res.status(err.status || 500).json({ error: err.message }); }
-  const { awaiting, dispatched, refunded, bank, totals } = feed;
+  const { awaiting, dispatched, refunded, bank, totals, stripeList } = feed;
 
   res.setHeader('Cache-Control', 'no-store');
   if (req.query.format === 'json') {
-    return res.status(200).json({ awaiting, dispatched, refunded, since: days, window: window || null, totals, cached: !!feed.cached, capabilities: ADMIN_CAPABILITIES, bank });
+    if (stripeList && days >= 365 && stripeList.pct >= 80 && isStoreConfigured()) await stripeCapReminder(stripeList).catch((e) => console.error('stripe cap reminder', e?.message));
+    return res.status(200).json({ awaiting, dispatched, refunded, since: days, window: window || null, totals, stripeList, cached: !!feed.cached, capabilities: ADMIN_CAPABILITIES, bank });
   }
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   // The legacy HTML admin page is for the shared key only — a session-cookie

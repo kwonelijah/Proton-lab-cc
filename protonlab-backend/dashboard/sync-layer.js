@@ -245,7 +245,9 @@
   }
 
   /* ---------- push (all dirty sections in ONE request) ---------- */
-  const PUSH_DELAY = 3000;
+  /* 12 s between saves (2026-11-28, was 3 s): fewer Blob writes; leaving the
+     app / page still saves at once (onLeave), so nothing waits for the timer. */
+  const PUSH_DELAY = 12000;
   let pushTimer = null, inflight = false, again = false, pushedSinceSnapshot = false;
   function onWrite(section){
     meta.dirty[section] = true; saveMeta(); refreshChip();
