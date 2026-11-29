@@ -14,7 +14,7 @@ export default function ContactPage() {
         <div className="max-w-2xl mb-16 md:mb-24">
           <h1 className="font-playfair text-5xl md:text-7xl leading-none">Contact</h1>
           <p className="mt-6 text-proton-grey leading-relaxed">
-            Questions about sizing, team store enquiries, or media requests — we read everything.
+            Questions about sizing, team store enquiries, or media requests. We read everything and reply within 48 hours.
           </p>
         </div>
 

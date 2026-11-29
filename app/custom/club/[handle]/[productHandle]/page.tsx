@@ -173,8 +173,8 @@ export default function ClubProductPage() {
                   {[
                     'Machine wash at 30°C in garment bag or handwash',
                     'Delicate cycle / Quick wash',
-                    'Wash dark and bright colors separately',
-                    'No synthetics wash / Do not bleach',
+                    'Wash dark and bright colours separately',
+                    'Do not bleach',
                     'Do not dry clean / Do not tumble dry / Do not iron',
                   ].map((line, i) => (
                     <li key={i} className="flex items-start gap-3 text-sm text-proton-grey">

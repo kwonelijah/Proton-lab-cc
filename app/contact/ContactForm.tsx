@@ -46,7 +46,7 @@ export default function ContactForm() {
       <div className="py-12">
         <p className="font-playfair text-2xl text-proton-black mb-3">Thank you.</p>
         <p className="text-sm text-proton-grey">
-          We&apos;ll be in touch shortly.
+          We&apos;ll reply within 48 hours.
         </p>
       </div>
     )

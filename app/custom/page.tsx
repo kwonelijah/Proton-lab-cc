@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 const process = [
   { step: '01', title: 'Enquire', description: 'Tell us about your club, team size, and what you need. We\'ll come back to you within 48 hours.' },
   { step: '02', title: 'Design', description: 'Our team works with you to develop a kit identity. We handle the design process from brief to approval.' },
-  { step: '03', title: 'Order', description: 'Minimum Order Quantity of 5 Pieces. Individual items available at 25% Surcharge.' },
+  { step: '03', title: 'Order', description: 'Minimum order of 5 pieces. Single items are available at a 25% surcharge.' },
   { step: '04', title: 'Deliver', description: 'Production and delivery to your door. Typical lead time 4–6 weeks from design approval.' },
 ]
 
@@ -62,7 +62,7 @@ export default function CustomPage() {
               We produce custom cycling apparel for cycling clubs, race teams, corporate groups and events. Every garment is made to order with your branding, colours and design. Our Designers bring your ideas and concepts to life.
             </p>
             <p className="text-sm text-proton-grey leading-relaxed">
-              5+ item MOQ available across most garments, request pricing for individual pieces.
+              Minimum order of 5 pieces across most garments. Single pieces are available at a 25% surcharge.
             </p>
             <div className="pt-4">
               <Button href="/contact" variant="primary" size="lg">
