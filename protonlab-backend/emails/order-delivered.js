@@ -2,41 +2,28 @@
 // Post-delivery thank-you — scheduled at dispatch time for a few days after,
 // so the wording avoids claiming certainty about the delivery date.
 
-import { layout, bodyStyle, firstName } from './theme.js';
-import { COLORS } from './theme.js';
+import { layout, heading, p, button, firstName, C } from './theme.js';
 
 export function render(order) {
   const greeting = firstName(order);
   const orderRef = order.ref || order.id;
 
   const html = layout(`
-      <p style="${bodyStyle}margin:0 0 16px 0;">Hi ${greeting},</p>
-      <p style="${bodyStyle}margin:0 0 16px 0;">
-        Your order should now be with you, we hope you enjoy riding in your
-        new kit!
-      </p>
-      <p style="${bodyStyle}margin:0 0 32px 0;">
-        Remember to tag
-        <a href="https://www.instagram.com/protonlabcc/" style="color:${COLORS.black};">@protonlabcc</a>
-        in your photos, we can't wait to see you out and about.
-      </p>
-      <p style="${bodyStyle}margin:0;">Thanks from us!</p>
-`);
+      ${heading('Enjoy the new kit')}
+      ${p(`Hi ${greeting}, your order should be with you by now. We hope the first ride in it is a good one.`)}
+      ${p(`If you post a photo, tag <a href="https://www.instagram.com/protonlabcc/" style="color:${C.ink};font-weight:600;">@protonlabcc</a>. We share our favourites.`, 32)}
+      ${button('See @protonlabcc', 'https://www.instagram.com/protonlabcc/')}
+      ${p('Something not right with the fit? Reply to this email and we’ll sort it.', 0)}
+  `, { preheader: 'Your kit should be with you. Tag @protonlabcc on your first ride.' });
 
-  const text = `Hi ${greeting},
+  const text = `Hi ${greeting}, your order should be with you by now. We hope the first ride in it is a good one.
 
-Your order should now be with you, we hope you enjoy riding in your new kit!
+If you post a photo, tag @protonlabcc. We share our favourites.
 
-Remember to tag @protonlabcc in your photos, we can't wait to see you out and about.
+Something not right with the fit? Reply to this email and we'll sort it.
 
-Thanks from us!
-
-— Proton Lab CC (order ${orderRef})
+Proton Lab (order ${orderRef})
 protonlab.cc · instagram.com/protonlabcc`;
 
-  return {
-    subject: 'Your kit has landed — thank you',
-    html,
-    text,
-  };
+  return { subject: 'Your kit has landed', html, text };
 }

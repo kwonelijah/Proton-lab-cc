@@ -3,18 +3,11 @@
 // sample parcel is handed to Evri. Deliberately minimal next to the order
 // emails: no order reference, no prices and no order value anywhere, and the
 // send path schedules no thank-you or review follow-ups.
-// Expects `dispatch`: { trackingNumber?, trackingUrl? } — both optional; the
-// opening line only promises a tracking link when there is one.
+// Expects `dispatch`: { trackingNumber?, trackingUrl? } — both optional.
 
 import {
-  layout,
-  heading,
-  detailTable,
-  button,
-  bodyStyle,
-  formatShipping,
-  formatItems,
-  firstName,
+  layout, heading, p, facts, sectionTitle, itemRows, block, button,
+  formatShipping, formatItems, firstName,
 } from './theme.js';
 
 export function render(order, dispatch = {}) {
@@ -22,36 +15,27 @@ export function render(order, dispatch = {}) {
   const shipping = formatShipping(order.shipping);
   const items = formatItems(order);
   const { trackingNumber, trackingUrl } = dispatch;
-  const openingHtml = trackingUrl
-    ? 'Your kit samples have just been sent out and should be with you soon. Standard delivery generally takes 2&ndash;4 days and you can track with Evri at the link below.'
-    : 'Your kit samples have just been sent out and should be with you soon. Standard delivery generally takes 2&ndash;4 days.';
-  const openingText = openingHtml.replace(/&ndash;/g, '-');
 
   const html = layout(`
-      ${heading('Your samples are on the way')}
-
-      <p style="${bodyStyle}margin:0 0 8px 0;">Hi ${greeting},</p>
-      <p style="${bodyStyle}margin:0 0 32px 0;">
-        ${openingHtml}
-      </p>
-
-      ${detailTable([
-        { label: 'In the parcel', value: items.html },
+      ${heading('Your samples are on their way')}
+      ${p(`Hi ${greeting}. Your kit samples have left us with Evri.`, 32)}
+      ${facts([
+        { label: 'Arrives in', value: '2&ndash;4 days', big: true },
         trackingNumber && { label: 'Tracking', value: trackingNumber },
-        shipping && { label: 'Delivery Address', value: shipping.html },
       ])}
+      ${trackingUrl ? button('Track delivery', trackingUrl) : ''}
+      ${sectionTitle('In the parcel')}
+      ${itemRows(order)}
+      ${shipping ? block('Delivering to', shipping.html) : ''}
+      ${p('Questions? Reply to this email.', 0)}
+  `, { preheader: `Arrives in 2–4 days${trackingNumber ? ` · tracking ${trackingNumber}` : ''}` });
 
-      ${trackingUrl ? button('Track Your Delivery', trackingUrl, 'center') : ''}
-`);
-
-  const text = `Hi ${greeting},
-
-${openingText}
+  const text = `Hi ${greeting}. Your kit samples have left us with Evri and should arrive in 2-4 working days.
 
 In the parcel:
 ${items.text}
 ${trackingNumber ? `Tracking: ${trackingNumber}\n` : ''}${trackingUrl ? `Track your delivery: ${trackingUrl}\n` : ''}${shipping ? `Delivery Address:\n${shipping.text}\n` : ''}
-— Proton Lab CC`;
+Proton Lab`;
 
-  return { subject: 'Your Proton Lab samples are on the way', html, text };
+  return { subject: 'Your Proton Lab samples are on their way', html, text };
 }

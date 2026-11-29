@@ -253,7 +253,11 @@ test('bank-transfer emails render with the account details and reference; intern
   const e1 = received(o);
   assert.match(e1.subject, /Order received — Test Club — pay by bank transfer \(PL-12345\)/);
   for (const needle of ['PL-12345', '£88.99', 'Test Account', '00-00-00', '00000000', '17 November 2026', 'Test Club #12345', 'Standard Delivery — £2.99', 'UK bank transfer']) {
-    assert.ok(e1.html.includes(needle), `html has ${needle}`); assert.ok(e1.text.includes(needle), `text has ${needle}`);
+    assert.ok(e1.text.includes(needle), `text has ${needle}`);
+  }
+  // v2 HTML (2026-11-29) shows delivery as a label/amount row, not one string.
+  for (const needle of ['PL-12345', '£88.99', 'Test Account', '00-00-00', '00000000', '17 November 2026', 'Test Club #12345', 'Standard Delivery', '£2.99', 'UK bank transfer']) {
+    assert.ok(e1.html.includes(needle), `html has ${needle}`);
   }
   assert.ok(!e1.html.includes('IBAN'), 'no IBAN row unless configured');
   const e2 = paid(bank.emailOrder({ ...rec, paidAt: '2026-11-12T09:00:00.000Z' }));

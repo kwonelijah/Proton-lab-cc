@@ -4,14 +4,8 @@
 // confirmed exactly like a Stripe one (production → dispatch emails follow).
 
 import {
-  layout,
-  heading,
-  detailTable,
-  bodyStyle,
-  formatItems,
-  firstName,
-  formatDate,
-  currencySymbol,
+  layout, heading, p, facts, sectionTitle, itemRows,
+  formatItems, firstName, formatDate, currencySymbol,
 } from './theme.js';
 import { nextStepLine } from './bank-transfer-received.js';
 
@@ -27,25 +21,16 @@ export function render(order) {
 
   const html = layout(`
       ${heading('Payment received')}
-
-      <p style="${bodyStyle}margin:0 0 8px 0;">Hi ${greeting},</p>
-      <p style="${bodyStyle}margin:0 0 32px 0;">
-        We've received your bank transfer of <strong>${total}</strong> for order ${orderRef}
-        — thank you. Your order is confirmed and will go into ${club ? `the ${club}` : 'the club'}
-        production run once the order window closes. ${nextStepLine(order, club)}
-      </p>
-
-      ${detailTable([
+      ${p(`Thanks, ${greeting}. We&rsquo;ve received your bank transfer, so your order is confirmed. It goes into ${club ? `the ${club}` : 'the club'} production run once the order window closes. ${nextStepLine(order, club)}`, 32)}
+      ${facts([
+        { label: 'Paid', value: total, big: true },
+        { label: 'Received', value: paidOn },
         { label: 'Order', value: orderRef },
-        { label: 'Payment reference', value: order.payRef || '—' },
-        { label: 'Items', value: items.html },
-        { label: 'Paid', value: `${total} · ${paidOn}`, bold: true },
       ])}
-
-      <p style="${bodyStyle}margin:0 0 32px 0;">
-        Questions? Reply to this email and we'll get back to you.
-      </p>
-`);
+      ${sectionTitle('Your order')}
+      ${itemRows(order)}
+      ${p(`Payment reference ${order.payRef || '—'}. Questions? Reply to this email.`, 0)}
+  `, { preheader: `${total} received · order ${orderRef} confirmed` });
 
   const text = `Hi ${greeting},
 

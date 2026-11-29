@@ -7,15 +7,8 @@
 // the email asks the customer to copy exactly. Payment is due by order.payBy.
 
 import {
-  layout,
-  heading,
-  detailTable,
-  bodyStyle,
-  formatShipping,
-  formatItems,
-  firstName,
-  formatDate,
-  currencySymbol,
+  layout, heading, p, facts, sectionTitle, itemRows, money, block, detailTable,
+  formatShipping, formatItems, firstName, formatDate, currencySymbol, C,
 } from './theme.js';
 
 // What happens after payment, by delivery mode — mirrors order-confirmation.js.
@@ -57,51 +50,42 @@ export function render(order) {
 
   if (covered) return renderCovered({ order, greeting, club, orderRef, total, voucherRow, voucherName, items, delivery, shipping, date, customsNote });
 
+  const shipLine = order.shippingLabel && { label: order.shippingLabel, value: shippingCost > 0 ? `${sym}${shippingCost.toFixed(2)}` : 'Free' };
   const html = layout(`
-      ${heading('Your order is received')}
-
-      <p style="${bodyStyle}margin:0 0 8px 0;">Hi ${greeting},</p>
-      <p style="${bodyStyle}margin:0 0 16px 0;">
-        Thank you for your order at ${club || 'Proton Lab'}. To confirm it, please pay
-        <strong>${due}</strong> by ${transferKind}${payBy ? ` by <strong>${payBy}</strong>` : ''}
-        using the payment reference below. We match payments to orders by that reference,
-        so please copy it exactly.
-      </p>
-
-      ${detailTable([
-        { label: 'Payment reference', value: order.payRef || orderRef, bold: true },
-        { label: 'Amount', value: due, bold: true },
-        { label: 'Account name', value: bank.accountName || '—' },
-        { label: 'Sort code', value: bank.sortCode || '—' },
-        { label: 'Account number', value: bank.accountNumber || '—' },
-        bank.iban && { label: 'IBAN', value: bank.iban },
-        bank.bic && { label: 'BIC', value: bank.bic },
+      ${heading('Order received: how to pay')}
+      ${p(`Thanks, ${greeting}. To confirm your ${club ? `${club} ` : ''}order, pay <strong>${due}</strong> by ${transferKind}${payBy ? ` by <strong>${payBy}</strong>` : ''}, using the reference below exactly as written. That&rsquo;s how we match your payment to your order.`, 32)}
+      ${facts([
+        { label: 'Amount to pay', value: due, big: true },
         payBy && { label: 'Pay by', value: payBy },
+        { label: 'Reference', value: order.payRef || orderRef },
       ])}
-
-      <p style="${bodyStyle}margin:0 0 32px 0;">
-        Once your payment arrives we'll email you to confirm, and your kit joins the club's
-        production run. ${nextStepLine(order, club)}
-        ${payBy ? ` Orders still unpaid after ${payBy} may be cancelled.` : ''}
-      </p>
-
-      ${detailTable([
-        { label: 'Order', value: orderRef },
-        { label: 'Items', value: items.html },
-        delivery && { label: 'Delivery', value: delivery },
-        { label: 'Total', value: total, bold: true },
-        voucherRow && { label: voucherName, value: voucherRow },
-        voucherRow && { label: 'To pay', value: due, bold: true },
-        shipping && { label: 'Delivery Address', value: shipping.html },
-        { label: 'Date', value: date },
+      <table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 36px 0;"><tr>
+        <td style="background:${C.card};padding:24px 24px 0 24px;">
+          ${sectionTitle('Pay by bank transfer')}
+          ${detailTable([
+            { label: 'Account name', value: bank.accountName || '—' },
+            { label: 'Sort code', value: bank.sortCode || '—' },
+            { label: 'Account number', value: bank.accountNumber || '—' },
+            bank.iban && { label: 'IBAN', value: bank.iban },
+            bank.bic && { label: 'BIC', value: bank.bic },
+            { label: 'Reference', value: order.payRef || orderRef, bold: true },
+            { label: 'Amount', value: due, bold: true },
+          ])}
+        </td>
+      </tr></table>
+      ${p(`When your payment arrives we&rsquo;ll email to confirm, and your kit joins the club&rsquo;s production run. ${nextStepLine(order, club)}${payBy ? ` Orders still unpaid after ${payBy} may be cancelled.` : ''}`, 36)}
+      ${sectionTitle(`Order ${orderRef} &middot; ${date}`)}
+      ${itemRows(order)}
+      ${money([
+        shipLine,
+        { label: 'Total', value: total, total: !voucherRow },
+        voucherRow && { label: voucherName, value: voucherRow.replace('−', '&minus;') },
+        voucherRow && { label: 'To pay', value: due, total: true },
       ])}
-
-      ${customsNote ? `<p style="${bodyStyle}margin:0 0 32px 0;">${customsNote}</p>` : ''}
-
-      <p style="${bodyStyle}margin:0 0 32px 0;">
-        Questions? Reply to this email and we'll get back to you.
-      </p>
-`);
+      ${shipping ? block('Delivering to', shipping.html) : ''}
+      ${customsNote ? p(customsNote, 28) : ''}
+      ${p('Questions? Reply to this email.', 0)}
+  `, { preheader: `Pay ${due}${payBy ? ` by ${payBy}` : ''} · reference ${order.payRef || orderRef}` });
 
   const text = `Hi ${greeting},
 
@@ -137,32 +121,25 @@ protonlab.cc · instagram.com/protonlabcc`;
 // and goes straight into the club's production run.
 function renderCovered({ order, greeting, club, orderRef, total, voucherRow, voucherName, items, delivery, shipping, date, customsNote }) {
   const html = layout(`
-      ${heading('Your order is confirmed')}
-
-      <p style="${bodyStyle}margin:0 0 8px 0;">Hi ${greeting},</p>
-      <p style="${bodyStyle}margin:0 0 32px 0;">
-        Thank you for your order at ${club || 'Proton Lab'}. Your ${voucherName.toLowerCase()} covers
-        it in full, so there's nothing to pay — your kit joins the club's production run.
-        ${nextStepLine(order, club)}
-      </p>
-
-      ${detailTable([
+      ${heading('Order confirmed')}
+      ${p(`Thanks, ${greeting}. Your ${voucherName.toLowerCase()} covers this order in full, so there&rsquo;s nothing to pay. Your kit joins the club&rsquo;s production run. ${nextStepLine(order, club)}`, 32)}
+      ${facts([
         { label: 'Order', value: orderRef },
-        { label: 'Items', value: items.html },
-        delivery && { label: 'Delivery', value: delivery },
-        { label: 'Total', value: total, bold: true },
-        { label: voucherName, value: voucherRow },
-        { label: 'To pay', value: 'Nothing — covered by your voucher', bold: true },
-        shipping && { label: 'Delivery Address', value: shipping.html },
         { label: 'Date', value: date },
+        { label: 'To pay', value: 'Nothing', big: true },
       ])}
-
-      ${customsNote ? `<p style="${bodyStyle}margin:0 0 32px 0;">${customsNote}</p>` : ''}
-
-      <p style="${bodyStyle}margin:0 0 32px 0;">
-        Questions? Reply to this email and we'll get back to you.
-      </p>
-`);
+      ${sectionTitle(club ? `Your ${club} order` : 'Your order')}
+      ${itemRows(order)}
+      ${money([
+        delivery && { label: 'Delivery', value: delivery.split(' — ').pop() },
+        { label: 'Total', value: total },
+        { label: voucherName, value: String(voucherRow).replace('−', '&minus;') },
+        { label: 'To pay', value: 'Nothing, covered by your voucher', total: true },
+      ])}
+      ${shipping ? block('Delivering to', shipping.html) : ''}
+      ${customsNote ? p(customsNote, 28) : ''}
+      ${p('Questions? Reply to this email.', 0)}
+  `, { preheader: `Order ${orderRef} is confirmed. Your voucher covers it in full.` });
 
   const text = `Hi ${greeting},
 

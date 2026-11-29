@@ -4,16 +4,7 @@
 // which is what proves the address is real. Mirrors welcome.js.
 // Codes never expire (the women's range lands next year).
 
-import {
-  layout,
-  heading,
-  button,
-  divider,
-  bodyStyle,
-  subduedStyle,
-  eyebrowStyle,
-  COLORS,
-} from './theme.js';
+import { layout, heading, p, button, codePanel } from './theme.js';
 
 // ─── Personal note — edit freely ─────────────────────────────────────────────
 // Shown in its own paragraph after the intro, before the code. Leave as ''
@@ -23,79 +14,33 @@ const PERSONAL_NOTE = '';
 
 // inDraw: whether the respondent stayed on the women's-line mailing list —
 // the giveaway is drawn from that list, so opted-out respondents get the
-// code paragraph without the draw sentence.
+// code without the draw sentence.
 export function render({ code, inDraw = true }) {
-  const drawSentenceHtml = inDraw
-    ? ' You’re also in the draw for one of three sets of the finished range, for as long as you’re on the women’s line mailing list.'
-    : '';
-  const drawSentenceText = inDraw
-    ? " You're also in the draw for one of three sets of the finished range, for as long as you're on the women's line mailing list."
-    : '';
-  const codeBlock = `
-      <table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 32px 0;">
-        <tr>
-          <td style="background:${COLORS.light};padding:24px;text-align:center;">
-            <p style="${eyebrowStyle}margin:0 0 8px 0;">Your code</p>
-            <p style="font-family:'Courier New',monospace;font-size:24px;letter-spacing:0.15em;color:${COLORS.black};margin:0;font-weight:bold;">${code}</p>
-          </td>
-        </tr>
-      </table>`;
-
-  const noteBlock = PERSONAL_NOTE
-    ? `<p style="${bodyStyle}margin:0 0 16px 0;">${PERSONAL_NOTE}</p>`
-    : '';
+  const drawText = 'You’re also in the draw for one of three full sets from the finished range, as long as you stay on the women’s line mailing list.';
 
   const html = layout(`
-      ${heading('Thanks for the input!')}
+      ${heading('Thanks for shaping the women&rsquo;s range')}
+      ${p('Your answers go straight into the fit, fabric and design decisions for our first women&rsquo;s range. We&rsquo;ll keep you posted as it comes together.', PERSONAL_NOTE ? 16 : 28)}
+      ${PERSONAL_NOTE ? p(PERSONAL_NOTE, 28) : ''}
+      ${codePanel(code, 'One use. Never expires, so you can save it for the women&rsquo;s range.')}
+      ${inDraw ? p(drawText, 32) : ''}
+      ${button('Shop the range', 'https://protonlab.cc/shop')}
+  `, {
+    preheader: `Your 20% code: ${code}`,
+    footnote: 'Not valid on club kit. You&rsquo;re getting this because you filled in the women&rsquo;s kit survey at protonlab.cc. We&rsquo;ll only send women&rsquo;s-line updates if you asked for them. Reply &ldquo;unsubscribe&rdquo; any time.',
+  });
 
-      <p style="${bodyStyle}margin:0 0 8px 0;">Hi,</p>
-      <p style="${bodyStyle}margin:0 0 16px 0;">
-        Thanks for helping us design our first Women’s focused range. Every
-        answer gives us data to identify what you are looking for. We’ll keep
-        you updated on the full design process.
-      </p>
-      ${noteBlock}
-      <p style="${bodyStyle}margin:0 0 32px 0;">
-        As promised, here’s 20% off your next order. The code doesn’t expire,
-        so you can save it for the women’s range itself.${drawSentenceHtml}
-      </p>
-
-      ${codeBlock}
-
-      ${button('Shop the range', 'https://protonlab.cc/shop', 'center')}
-
-      ${divider()}
-
-      <p style="${subduedStyle}font-size:12px;margin:0 0 8px 0;">
-        One use per code. Not valid on club kit.
-      </p>
-      <p style="${subduedStyle}font-size:12px;margin:0;">
-        You’re receiving this because you filled in the women’s kit survey at
-        protonlab.cc. We’ll only send women’s-line updates if you asked for
-        them — reply “unsubscribe” any time and we’ll remove you.
-      </p>
-`);
-
-  const text = `Hi,
-
-Thanks for helping us design our first Women's focused range. Every answer gives us data to identify what you are looking for. We'll keep you updated on the full design process.
+  const text = `Your answers go straight into the fit, fabric and design decisions for our first women's range. We'll keep you posted as it comes together.
 ${PERSONAL_NOTE ? `\n${PERSONAL_NOTE}\n` : ''}
-As promised, here's 20% off your next order. The code doesn't expire, so you can save it for the women's range itself.${drawSentenceText}
-
-Your code: ${code}
-
+Your 20% code: ${code}
+One use. Never expires, so you can save it for the women's range.
+${inDraw ? `\n${drawText.replace(/’/g, "'")}\n` : ''}
 Shop the range: https://protonlab.cc/shop
 
-One use per code. Not valid on club kit.
+Not valid on club kit. You're getting this because you filled in the women's kit survey at protonlab.cc. We'll only send women's-line updates if you asked for them. Reply "unsubscribe" any time.
 
-You're receiving this because you filled in the women's kit survey at protonlab.cc. We'll only send women's-line updates if you asked for them — reply "unsubscribe" any time and we'll remove you.
-
-— Proton Lab CC
+Proton Lab
 protonlab.cc · instagram.com/protonlabcc`;
 
-  return {
-    subject: 'Your 20% code — thanks for shaping the women’s line',
-    html,
-    text,
-  };
+  return { subject: 'Your 20% code, and thank you', html, text };
 }
