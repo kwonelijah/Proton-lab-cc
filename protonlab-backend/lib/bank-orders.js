@@ -193,6 +193,13 @@ export function feedEntry(rec) {
     discountAmount: '0.00',
     promoCode: '',
     amount: minorToMoney(rec.amount),
+    // Voucher orders (config/vouchers.js): `amount` stays the full order value
+    // (revenue); the voucher part is owed by the sponsor, `amountDue` is what
+    // the member transfers. Absent on orders without a voucher.
+    voucherAmount: rec.voucher ? minorToMoney(rec.voucher.amount) : '0.00',
+    voucherCode: rec.voucher?.code || '',
+    amountDue: minorToMoney(rec.amountDue ?? rec.amount),
+    paidVia: rec.paidVia || null,
     symbol: '£',
     service: rec.shippingMethod || 'standard',
     productionAt: rec.productionAt || null,
@@ -217,6 +224,10 @@ export function emailOrder(rec) {
     ref: refOf(rec),
     number: rec.number,
     amount: minorToMoney(rec.amount),
+    voucherAmount: rec.voucher ? minorToMoney(rec.voucher.amount) : '0.00',
+    voucherLabel: rec.voucher?.label || '',
+    voucherCode: rec.voucher?.code || '',
+    amountDue: minorToMoney(rec.amountDue ?? rec.amount),
     currency: 'GBP',
     email: rec.email,
     name: rec.name || 'N/A',

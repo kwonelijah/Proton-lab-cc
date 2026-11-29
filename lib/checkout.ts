@@ -107,7 +107,12 @@ export interface BankOrderReceipt {
   payRef: string // PL-NNNNN — the reference to put on the transfer
   club: string
   clubHandle: string
-  amount: string // "123.00" (GBP, incl. delivery)
+  amount: string // "123.00" (GBP, incl. delivery) — the full order value
+  // Voucher shops (data/clubs.ts `voucherAmount`): the voucher applied, and
+  // what is left to transfer. A fully covered order comes back `paid`.
+  voucher?: { code: string; label: string; amount: string } | null
+  amountDue?: string
+  paid?: boolean
   subtotal: string
   shippingAmount: string
   delivery: 'post' | 'collection' | 'club'
@@ -148,12 +153,13 @@ export async function placeBankTransferOrder(
   customer: BankOrderCustomer,
   delivery: DeliveryChoice,
   address: BankOrderAddress | null,
-  website = '' // honeypot — humans never see the field, so it is always ''
+  website = '', // honeypot — humans never see the field, so it is always ''
+  voucher = '' // optional single-use code; checked and applied by the backend
 ): Promise<BankOrderReceipt> {
   const res = await fetch(`${BACKEND_URL}/api/bank-transfer-order`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ items, customer, delivery, address, website, ...attributionPayload() }),
+    body: JSON.stringify({ items, customer, delivery, address, website, voucher: voucher.trim() || undefined, ...attributionPayload() }),
   })
 
   const data = await res.json().catch(() => ({}))

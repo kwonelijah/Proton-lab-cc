@@ -78,6 +78,7 @@ export default function CartDrawer() {
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '' })
   const [address, setAddress] = useState<BankOrderAddress>({ line1: '', line2: '', city: '', postal_code: '', country: 'GB' })
   const [website, setWebsite] = useState('') // honeypot — never shown
+  const [voucherCode, setVoucherCode] = useState('')
   useEffect(() => {
     setAddress(a => ({ ...a, country: defaultCountry() }))
   }, [])
@@ -176,6 +177,14 @@ export default function CartDrawer() {
   const bankRegion: ShippingRegion = regionForCountry(address.country) ?? 'uk'
   const bankShipping = noPostage ? 0 : subtotal >= FREE_SHIPPING_THRESHOLD.GBP ? 0 : BANK_SHIPPING_GBP[bankRegion]
   const bankTotal = subtotal + bankShipping
+  // Voucher shops (data/clubs.ts `voucherAmount`): a code entered here is
+  // checked by the backend when the order is placed; the basket previews the
+  // saving (never more than the order) so the member sees what they'll pay.
+  const voucherValue = bankTransfer
+    ? Math.max(0, ...items.map(i => getClubByHandle(i.clubHandle)?.voucherAmount ?? 0))
+    : 0
+  const voucherApplied = voucherValue > 0 && voucherCode.trim() !== '' ? Math.min(voucherValue, bankTotal) : 0
+  const bankDue = bankTotal - voucherApplied
 
   const checkoutItems = () =>
     items.map(item => ({
@@ -246,7 +255,8 @@ export default function CartDrawer() {
         { name: customer.name.trim(), email: customer.email.trim(), phone: customer.phone.trim() },
         collection ? 'collection' : 'post',
         noPostage ? null : { ...address, line2: address.line2?.trim() || '' },
-        website
+        website,
+        voucherValue > 0 ? voucherCode : ''
       )
       // /order-received reads the receipt (and the lines, for the purchase
       // events) from sessionStorage — nothing identifying goes in the URL.
@@ -437,6 +447,13 @@ export default function CartDrawer() {
                 {/* Honeypot — bots fill this, humans never see it */}
                 <input type="text" value={website} onChange={e => setWebsite(e.target.value)} name="website"
                   tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />
+                {voucherValue > 0 && (
+                  <div>
+                    <label htmlFor="bt-voucher" className={labelClasses}>Voucher code (optional)</label>
+                    <input id="bt-voucher" name="voucher" type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false}
+                      value={voucherCode} onChange={e => setVoucherCode(e.target.value)} className={inputClasses} />
+                  </div>
+                )}
                 <div className="space-y-1 pt-2 border-t border-proton-light">
                   <div className="flex items-center justify-between">
                     <p className="text-[10px] uppercase tracking-widest text-proton-grey">Subtotal</p>
@@ -446,10 +463,25 @@ export default function CartDrawer() {
                     <p className="text-[10px] uppercase tracking-widest text-proton-grey">Delivery</p>
                     <p className="text-sm text-proton-black">{bankShipping > 0 ? `£${bankShipping.toFixed(2)}` : 'Free'}</p>
                   </div>
+                  {voucherApplied > 0 && (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <p className="text-[10px] uppercase tracking-widest text-proton-grey">Total</p>
+                        <p className="text-sm text-proton-black">£{bankTotal.toFixed(2)}</p>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <p className="text-[10px] uppercase tracking-widest text-proton-grey">Voucher</p>
+                        <p className="text-sm text-proton-black">−£{voucherApplied.toFixed(2)}</p>
+                      </div>
+                    </>
+                  )}
                   <div className="flex items-center justify-between">
                     <p className="text-[10px] uppercase tracking-widest text-proton-black">Total to pay</p>
-                    <p className="text-sm text-proton-black font-semibold">£{bankTotal.toFixed(2)}</p>
+                    <p className="text-sm text-proton-black font-semibold">£{bankDue.toFixed(2)}</p>
                   </div>
+                  {voucherApplied > 0 && (
+                    <p className="text-[10px] text-proton-grey">Your voucher is checked when you place your order.</p>
+                  )}
                 </div>
                 {clubDelivery ? (
                   <p className="text-[10px] text-proton-grey text-center">

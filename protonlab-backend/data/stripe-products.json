@@ -50,6 +50,10 @@
       "cardiff-met-cycling-club": {
         "priceId": "price_1UWtaC3x1N43j1ucYihRHSKK",
         "unitAmount": 6300
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGr63x1N43j1ucSYnYWfsM",
+        "unitAmount": 4500
       }
     }
   },
@@ -138,6 +142,10 @@
       "aero-collective-race-team": {
         "priceId": "price_1UaJb93x1N43j1uc9A3gfLdH",
         "unitAmount": 6500
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGrF3x1N43j1ucU8n4TOiL",
+        "unitAmount": 6500
       }
     }
   },
@@ -213,6 +221,10 @@
       "aero-collective-race-team": {
         "priceId": "price_1UaJbC3x1N43j1ucRT3ktxgM",
         "unitAmount": 6500
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGrM3x1N43j1uc52SuMp2p",
+        "unitAmount": 6500
       }
     }
   },
@@ -286,6 +298,10 @@
       "aero-collective-race-team": {
         "priceId": "price_1UaZH33x1N43j1ucJSusPVor",
         "unitAmount": 8000
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGrT3x1N43j1uc2keyOUp2",
+        "unitAmount": 8000
       }
     }
   },
@@ -325,6 +341,10 @@
       "aero-collective-race-team": {
         "priceId": "price_1UaJbF3x1N43j1ucUNgjdk7Q",
         "unitAmount": 3500
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGrX3x1N43j1ucNKii2QFG",
+        "unitAmount": 3500
       }
     }
   },
@@ -339,6 +359,10 @@
     "clubPrices": {
       "aero-collective-race-team": {
         "priceId": "price_1UaZH53x1N43j1ucYBw0KGpM",
+        "unitAmount": 5000
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGrZ3x1N43j1uckRGWWGjN",
         "unitAmount": 5000
       }
     }
@@ -375,6 +399,10 @@
       "aero-collective-race-team": {
         "priceId": "price_1UaJbH3x1N43j1uc8daZ3Mby",
         "unitAmount": 9000
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGrc3x1N43j1ucoxoAkTWB",
+        "unitAmount": 9000
       }
     }
   },
@@ -389,6 +417,10 @@
     "clubPrices": {
       "aero-collective-race-team": {
         "priceId": "price_1UaJbI3x1N43j1ucOHun0OOA",
+        "unitAmount": 11000
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGre3x1N43j1ucAJn0Pp1S",
         "unitAmount": 11000
       }
     }
@@ -408,6 +440,10 @@
       },
       "aero-collective-race-team": {
         "priceId": "price_1UaJbI3x1N43j1uckf9jiMvH",
+        "unitAmount": 12000
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGrg3x1N43j1ucEGfKpWGS",
         "unitAmount": 12000
       }
     }
@@ -479,6 +515,10 @@
       "aero-collective-race-team": {
         "priceId": "price_1UaJbM3x1N43j1ucZjPusDf5",
         "unitAmount": 1500
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGrm3x1N43j1ucKzI5tDCr",
+        "unitAmount": 1500
       }
     }
   },
@@ -509,6 +549,10 @@
       "aero-collective-race-team": {
         "priceId": "price_1UaJbN3x1N43j1uctPf5S3lv",
         "unitAmount": 2000
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGrp3x1N43j1ucaI6NSNgy",
+        "unitAmount": 2000
       }
     }
   },
@@ -536,6 +580,10 @@
       "university-of-bath-cycling-club": {
         "priceId": "price_1UNJS03x1N43j1ucLLNG1el8",
         "unitAmount": 1800
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGrs3x1N43j1uctvN5Jfjn",
+        "unitAmount": 1500
       }
     }
   },
@@ -554,6 +602,10 @@
       },
       "aero-collective-race-team": {
         "priceId": "price_1UaJbP3x1N43j1uc4VP0Tsmp",
+        "unitAmount": 2000
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGrv3x1N43j1ucKuqJarSi",
         "unitAmount": 2000
       }
     }
@@ -579,6 +631,10 @@
       "university-of-bath-cycling-club": {
         "priceId": "price_1UNJS23x1N43j1ucepD7zS3c",
         "unitAmount": 2700
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGry3x1N43j1uc2aF7OuPD",
+        "unitAmount": 2000
       }
     }
   },
@@ -597,6 +653,10 @@
       },
       "aero-collective-race-team": {
         "priceId": "price_1UaJbQ3x1N43j1ucoqm1vDtU",
+        "unitAmount": 2500
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGs03x1N43j1ucuLs07ZG0",
         "unitAmount": 2500
       }
     }
@@ -636,6 +696,10 @@
     "clubPrices": {
       "aero-collective-race-team": {
         "priceId": "price_1UaJbS3x1N43j1ucHT2duasC",
+        "unitAmount": 2500
+      },
+      "taap-racing": {
+        "priceId": "price_1UhGs43x1N43j1ucvCWwXCXe",
         "unitAmount": 2500
       }
     }

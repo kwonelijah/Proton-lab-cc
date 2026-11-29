@@ -33,6 +33,14 @@ export function render(order) {
   const orderRef = order.ref || order.id;
   const sym = currencySymbol(order.currency);
   const total = `${sym}${parseFloat(order.amount).toFixed(2)}`;
+  // Voucher orders: `amount` is the full order value; the member transfers
+  // `amountDue`. Fully covered orders are already paid, so no bank details.
+  const voucherValue = parseFloat(order.voucherAmount || '0');
+  const dueValue = parseFloat(order.amountDue ?? order.amount);
+  const due = `${sym}${dueValue.toFixed(2)}`;
+  const voucherRow = voucherValue > 0 ? `−${sym}${voucherValue.toFixed(2)}` : null;
+  const voucherName = order.voucherLabel || 'Voucher';
+  const covered = voucherValue > 0 && dueValue <= 0;
   const shipping = formatShipping(order.shipping);
   const items = formatItems(order);
   const date = formatDate(order.date);
@@ -47,20 +55,22 @@ export function render(order) {
     : null;
   const transferKind = bank.iban ? 'bank transfer' : 'UK bank transfer';
 
+  if (covered) return renderCovered({ order, greeting, club, orderRef, total, voucherRow, voucherName, items, delivery, shipping, date, customsNote });
+
   const html = layout(`
       ${heading('Your order is received')}
 
       <p style="${bodyStyle}margin:0 0 8px 0;">Hi ${greeting},</p>
       <p style="${bodyStyle}margin:0 0 16px 0;">
         Thank you for your order at ${club || 'Proton Lab'}. To confirm it, please pay
-        <strong>${total}</strong> by ${transferKind}${payBy ? ` by <strong>${payBy}</strong>` : ''}
+        <strong>${due}</strong> by ${transferKind}${payBy ? ` by <strong>${payBy}</strong>` : ''}
         using the payment reference below. We match payments to orders by that reference,
         so please copy it exactly.
       </p>
 
       ${detailTable([
         { label: 'Payment reference', value: order.payRef || orderRef, bold: true },
-        { label: 'Amount', value: total, bold: true },
+        { label: 'Amount', value: due, bold: true },
         { label: 'Account name', value: bank.accountName || '—' },
         { label: 'Sort code', value: bank.sortCode || '—' },
         { label: 'Account number', value: bank.accountNumber || '—' },
@@ -80,6 +90,8 @@ export function render(order) {
         { label: 'Items', value: items.html },
         delivery && { label: 'Delivery', value: delivery },
         { label: 'Total', value: total, bold: true },
+        voucherRow && { label: voucherName, value: voucherRow },
+        voucherRow && { label: 'To pay', value: due, bold: true },
         shipping && { label: 'Delivery Address', value: shipping.html },
         { label: 'Date', value: date },
       ])}
@@ -93,10 +105,10 @@ export function render(order) {
 
   const text = `Hi ${greeting},
 
-Thank you for your order at ${club || 'Proton Lab'}. To confirm it, please pay ${total} by ${transferKind}${payBy ? ` by ${payBy}` : ''} using the payment reference below. We match payments to orders by that reference, so please copy it exactly.
+Thank you for your order at ${club || 'Proton Lab'}. To confirm it, please pay ${due} by ${transferKind}${payBy ? ` by ${payBy}` : ''} using the payment reference below. We match payments to orders by that reference, so please copy it exactly.
 
 Payment reference: ${order.payRef || orderRef}
-Amount: ${total}
+Amount: ${due}
 Account name: ${bank.accountName || '—'}
 Sort code: ${bank.sortCode || '—'}
 Account number: ${bank.accountNumber || '—'}
@@ -107,7 +119,7 @@ Order: ${orderRef}
 Items:
 ${items.text}
 ${delivery ? `Delivery: ${delivery}\n` : ''}Total: ${total}
-${shipping ? `Delivery Address:\n${shipping.text}\n` : ''}Date: ${date}
+${voucherRow ? `${voucherName}: ${voucherRow}\nTo pay: ${due}\n` : ''}${shipping ? `Delivery Address:\n${shipping.text}\n` : ''}Date: ${date}
 ${customsNote ? `\n${customsNote}\n` : ''}
 Questions? Reply to this email.
 
@@ -116,6 +128,61 @@ protonlab.cc · instagram.com/protonlabcc`;
 
   return {
     subject: `Order received${club ? ` — ${club}` : ''} — pay by bank transfer (${order.payRef || orderRef})`,
+    html,
+    text,
+  };
+}
+
+// A voucher covered the whole order: nothing to transfer, the order is paid
+// and goes straight into the club's production run.
+function renderCovered({ order, greeting, club, orderRef, total, voucherRow, voucherName, items, delivery, shipping, date, customsNote }) {
+  const html = layout(`
+      ${heading('Your order is confirmed')}
+
+      <p style="${bodyStyle}margin:0 0 8px 0;">Hi ${greeting},</p>
+      <p style="${bodyStyle}margin:0 0 32px 0;">
+        Thank you for your order at ${club || 'Proton Lab'}. Your ${voucherName.toLowerCase()} covers
+        it in full, so there's nothing to pay — your kit joins the club's production run.
+        ${nextStepLine(order, club)}
+      </p>
+
+      ${detailTable([
+        { label: 'Order', value: orderRef },
+        { label: 'Items', value: items.html },
+        delivery && { label: 'Delivery', value: delivery },
+        { label: 'Total', value: total, bold: true },
+        { label: voucherName, value: voucherRow },
+        { label: 'To pay', value: 'Nothing — covered by your voucher', bold: true },
+        shipping && { label: 'Delivery Address', value: shipping.html },
+        { label: 'Date', value: date },
+      ])}
+
+      ${customsNote ? `<p style="${bodyStyle}margin:0 0 32px 0;">${customsNote}</p>` : ''}
+
+      <p style="${bodyStyle}margin:0 0 32px 0;">
+        Questions? Reply to this email and we'll get back to you.
+      </p>
+`);
+
+  const text = `Hi ${greeting},
+
+Thank you for your order at ${club || 'Proton Lab'}. Your ${voucherName.toLowerCase()} covers it in full, so there's nothing to pay — your kit joins the club's production run. ${nextStepLine(order, club)}
+
+Order: ${orderRef}
+Items:
+${items.text}
+${delivery ? `Delivery: ${delivery}\n` : ''}Total: ${total}
+${voucherName}: ${voucherRow}
+To pay: nothing — covered by your voucher
+${shipping ? `Delivery Address:\n${shipping.text}\n` : ''}Date: ${date}
+${customsNote ? `\n${customsNote}\n` : ''}
+Questions? Reply to this email.
+
+— Proton Lab CC
+protonlab.cc · instagram.com/protonlabcc`;
+
+  return {
+    subject: `Order confirmed${club ? ` — ${club}` : ''} — covered by your voucher (${orderRef})`,
     html,
     text,
   };

@@ -95,6 +95,7 @@ export const COLLECTION_LABEL = 'Collection from committee';
 // delivery flags by scripts/stripe-audit.mjs.
 export const BANK_TRANSFER_CLUBS = new Set([
   'aero-collective-race-team',
+  'taap-racing',
 ]);
 
 function everyLineFrom(set, clubHandles) {

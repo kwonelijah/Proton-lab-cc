@@ -228,18 +228,27 @@ export async function sendInternalNotification(order) {
   // Bank-transfer orders (lib/bank-orders.js) arrive UNPAID — say so loudly,
   // with the reference to look for on the statement and the date it is due.
   const bank = order.payment === 'bank-transfer';
-  const paymentLine = bank
-    ? `BANK TRANSFER — awaiting payment · reference ${order.payRef || '—'}${order.payBy ? ` · due ${new Date(order.payBy).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : ''} · tick "Payment received" on the dashboard when it lands`
+  // Voucher orders (config/vouchers.js): the voucher part is collected from
+  // the sponsor on one invoice; the rider transfers only `amountDue`.
+  const voucherValue = parseFloat(order.voucherAmount || '0');
+  const voucherNote = bank && voucherValue > 0
+    ? ` · ${order.voucherLabel || 'Voucher'} ${order.voucherCode || ''} −£${voucherValue.toFixed(2)} (bill the sponsor) · rider pays £${parseFloat(order.amountDue || '0').toFixed(2)}`
+    : '';
+  const coveredByVoucher = bank && voucherValue > 0 && parseFloat(order.amountDue || '0') <= 0;
+  const paymentLine = coveredByVoucher
+    ? `BANK TRANSFER SHOP — covered in full by ${order.voucherLabel || 'voucher'} ${order.voucherCode || ''} (−£${voucherValue.toFixed(2)}, bill the sponsor) · already marked paid, nothing to transfer`
+    : bank
+    ? `BANK TRANSFER — awaiting payment${voucherNote} · reference ${order.payRef || '—'}${order.payBy ? ` · due ${new Date(order.payBy).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : ''} · tick "Payment received" on the dashboard when it lands`
     : null;
   const idLabel = bank ? 'Order id' : 'Stripe ref';
-  const subjectPrefix = bank ? 'New bank-transfer order (awaiting payment)' : 'New order';
+  const subjectPrefix = coveredByVoucher ? 'New bank-transfer order (covered by voucher)' : bank ? 'New bank-transfer order (awaiting payment)' : 'New order';
 
   const label = `padding:10px 0;border-bottom:1px solid ${COLORS.light};font-family:${FONTS.body};font-size:13px;color:${COLORS.grey};`;
   const value = `padding:10px 0;border-bottom:1px solid ${COLORS.light};font-family:${FONTS.body};font-size:13px;color:${COLORS.black};`;
 
   const html = `
     <div style="font-family:${FONTS.body};max-width:600px;margin:0 auto;color:${COLORS.black};">
-      <h2 style="font-size:16px;margin-bottom:24px;">${bank ? 'New bank-transfer order — awaiting payment' : 'New Order'}</h2>
+      <h2 style="font-size:16px;margin-bottom:24px;">${coveredByVoucher ? 'New bank-transfer order — covered by voucher' : bank ? 'New bank-transfer order — awaiting payment' : 'New Order'}</h2>
       <table style="width:100%;border-collapse:collapse;margin-bottom:24px;">
         <tr>
           <td style="${label}width:100px;">Order</td>

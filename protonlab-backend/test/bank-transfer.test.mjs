@@ -20,6 +20,7 @@ const { default: adminHandler } = await import('../api/admin.js');
 const { default: analyticsHandler, _internal } = await import('../api/analytics.js');
 const { BANK_TRANSFER_CLUBS } = await import('../config/shipping.js');
 const { BANK_DETAILS } = await import('../config/bank.js');
+const { VOUCHERS } = await import('../config/vouchers.js');
 const bank = await import('../lib/bank-orders.js');
 // The committed config/bank.js holds the real account; tests run against the
 // BANK_* env values above, so blank the config for this process.
@@ -29,6 +30,8 @@ BANK_DETAILS.accountName = ''; BANK_DETAILS.sortCode = ''; BANK_DETAILS.accountN
 BANK_TRANSFER_CLUBS.add('edinburgh-university-cycling-club');
 BANK_TRANSFER_CLUBS.add('university-of-bath-cycling-club');
 BANK_TRANSFER_CLUBS.add('swansea-university-road-team');
+// A test voucher set on the posted test shop (TAAP's real codes stay untouched).
+VOUCHERS['edinburgh-university-cycling-club'] = { amount: 30000, label: 'Team voucher', codes: ['TEST-AAAA-1111', 'TEST-BBBB-2222'] };
 
 function reset() {
   globalThis.__blob = new Map();
@@ -148,7 +151,8 @@ test('admin feed: bank orders sit in awaiting with the Stripe entry shape + paym
   assert.equal(e.payment, 'bank-transfer'); assert.equal(e.paid, false); assert.equal(e.payRef, `PL-${id.slice(3)}`);
   assert.equal(e.amount, '88.99', 'total incl. the £2.99 standard rate, as a Stripe amount would be'); assert.equal(e.shippingAmount, '2.99');
   assert.equal(e.service, 'standard'); assert.equal(e.place, 'Edinburgh, EH1 2AB'); assert.equal(e.clubHandle, 'edinburgh-university-cycling-club');
-  assert.deepEqual(Object.keys(e).sort(), ['addr', 'address', 'amount', 'club', 'clubHandle', 'date', 'deliveredAt', 'discountAmount', 'dispatchedAt', 'email', 'id', 'items', 'lineItems', 'name', 'paid', 'paidAt', 'payBy', 'payRef', 'payment', 'phone', 'place', 'productionAt', 'promoCode', 'ref', 'service', 'shippingAmount', 'shippingName', 'symbol', 'tracking'].sort());
+  assert.deepEqual(Object.keys(e).sort(), ['addr', 'address', 'amount', 'club', 'clubHandle', 'date', 'deliveredAt', 'discountAmount', 'dispatchedAt', 'email', 'id', 'items', 'lineItems', 'name', 'paid', 'paidAt', 'payBy', 'payRef', 'payment', 'phone', 'place', 'productionAt', 'promoCode', 'ref', 'service', 'shippingAmount', 'shippingName', 'symbol', 'tracking', 'voucherAmount', 'voucherCode', 'amountDue', 'paidVia'].sort());
+  assert.equal(e.amountDue, '88.99'); assert.equal(e.voucherAmount, '0.00'); assert.equal(e.voucherCode, '');
   // dispatch refused while unpaid
   let r = await admin('POST', { body: { pi: id, tracking: 'H123' } });
   assert.equal(r.code, 400); assert.match(r.body.error, /Payment not received/);
@@ -257,4 +261,55 @@ test('bank-transfer emails render with the account details and reference; intern
   assert.ok(e2.html.includes('12 November 2026') && e2.text.includes('£88.99'));
   assert.equal(bank.feedEntry(rec).ref, 'Test Club #12345');
   assert.equal(bank.shippingLabelOf({ shippingMethod: 'international', shippingAmount: 0 }), 'Free European Delivery');
+});
+
+test('vouchers: £300 off kit + postage, single use, full value kept as revenue; covered orders are paid at once; cancelling frees the code', async () => {
+  reset();
+  // 4 x £86 jerseys = £344, free UK delivery over £110 → £344 total, £44 to pay.
+  let r = await order({ items: [eucc("Men's M", 4)], customer, delivery: 'post', address, voucher: ' test-aaaa-1111 ', dryRun: true });
+  assert.equal(r.code, 200); assert.equal(r.body.amount, '344.00'); assert.deepEqual(r.body.voucher, { code: 'TEST-AAAA-1111', label: 'Team voucher', amount: '300.00' }); assert.equal(r.body.amountDue, '44.00');
+  r = await order({ items: [eucc("Men's M", 1)], customer, delivery: 'post', address, voucher: 'NOPE-0000-0000', dryRun: true });
+  assert.equal(r.code, 400); assert.equal(r.body.field, 'voucher'); assert.match(r.body.error, /isn't valid/);
+  r = await order({ items: [{ handle: 'ss-race-jersey', size: "Men's M", quantity: 1, clubHandle: 'university-of-bath-cycling-club', clubName: 'Bath' }], customer, delivery: 'post', address, voucher: 'TEST-AAAA-1111', dryRun: true });
+  assert.equal(r.code, 400); assert.match(r.body.error, /doesn't take voucher codes/, 'codes only work in their own shop');
+
+  // Part-covered order: rider owes the rest, revenue keeps the full value.
+  const placed = await order({ items: [eucc("Men's M", 4)], customer, delivery: 'post', address, voucher: 'TEST-AAAA-1111' });
+  assert.equal(placed.code, 200); assert.equal(placed.body.amountDue, '44.00'); assert.equal(placed.body.paid, false);
+  const rec = await bank.getBankOrder(placed.body.id);
+  assert.equal(rec.amount, 34400); assert.equal(rec.amountDue, 4400); assert.deepEqual(rec.voucher, { code: 'TEST-AAAA-1111', label: 'Team voucher', amount: 30000 }); assert.equal(rec.paidAt, null);
+  let feed = await admin('GET', { query: { format: 'json' } });
+  const e = feed.body.awaiting.find((o) => o.id === placed.body.id);
+  assert.equal(e.amount, '344.00'); assert.equal(e.voucherAmount, '300.00'); assert.equal(e.voucherCode, 'TEST-AAAA-1111'); assert.equal(e.amountDue, '44.00'); assert.equal(e.discountAmount, '0.00', 'not a discount — full revenue');
+
+  // Same code again → refused (dry run and real).
+  bank.clearBankListCache();
+  r = await order({ items: [eucc("Men's M", 1)], customer, delivery: 'post', address, voucher: 'TEST-AAAA-1111', dryRun: true });
+  assert.equal(r.code, 400); assert.match(r.body.error, /already been used/);
+
+  // Fully covered order (£86 + £2.99 post < £300): nothing to pay, paid on placing.
+  const covered = await order({ items: [eucc("Men's S", 1)], customer, delivery: 'post', address, voucher: 'TEST-BBBB-2222' });
+  assert.equal(covered.code, 200); assert.equal(covered.body.amount, '88.99'); assert.equal(covered.body.amountDue, '0.00'); assert.equal(covered.body.paid, true);
+  const crec = await bank.getBankOrder(covered.body.id);
+  assert.ok(crec.paidAt); assert.equal(crec.paidVia, 'voucher'); assert.equal(crec.voucher.amount, 8899, 'voucher never exceeds the order');
+  const now = Math.floor(Date.now() / 1000);
+  _internal.clearCache();
+  r = await analytics({ scope: 'orders', since: String(now - 86400), until: String(now + 86400) });
+  const rows = Object.fromEntries(r.body.orders.map((o) => [o.id, o]));
+  assert.equal(rows[placed.body.id].grossGbp, 344); assert.equal(rows[covered.body.id].grossGbp, 88.99); assert.equal(rows[covered.body.id].unpaid, false);
+
+  // Cancelling the first order frees its code.
+  await admin('POST', { body: { action: 'cancel-order', id: placed.body.id } });
+  bank.clearBankListCache();
+  r = await order({ items: [eucc("Men's M", 1)], customer, delivery: 'post', address, voucher: 'TEST-AAAA-1111', dryRun: true });
+  assert.equal(r.code, 200, 'code usable again after its order was cancelled');
+});
+
+test('voucher emails: part-covered asks for the remainder; fully covered says nothing to pay; internal note says bill the sponsor', async () => {
+  const { render } = await import('../emails/bank-transfer-received.js');
+  const base = { ref: 'X #1', id: 'bt_1', currency: 'GBP', name: 'Ann', club: 'TAAP Racing', lineItems: [], product: 'kit', shippingMethod: 'standard', shippingLabel: 'Standard Delivery', shippingAmount: '0.00', date: new Date().toISOString(), payRef: 'PL-1', payBy: new Date().toISOString(), bank: { accountName: 'A', sortCode: '00-00-00', accountNumber: '1' } };
+  const part = render({ ...base, amount: '344.00', voucherAmount: '300.00', voucherLabel: 'Team voucher', amountDue: '44.00' });
+  assert.match(part.text, /please pay £44\.00/); assert.match(part.text, /Team voucher: −£300\.00/); assert.match(part.text, /Total: £344\.00/);
+  const full = render({ ...base, amount: '88.99', voucherAmount: '88.99', voucherLabel: 'Team voucher', amountDue: '0.00' });
+  assert.match(full.subject, /covered by your voucher/); assert.doesNotMatch(full.text, /Sort code/); assert.match(full.text, /nothing to pay/);
 });

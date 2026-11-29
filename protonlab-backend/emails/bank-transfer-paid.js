@@ -20,7 +20,8 @@ export function render(order) {
   const club = order.club && order.club !== 'N/A' ? order.club : null;
   const orderRef = order.ref || order.id;
   const sym = currencySymbol(order.currency);
-  const total = `${sym}${parseFloat(order.amount).toFixed(2)}`;
+  // Voucher orders: the member transferred `amountDue`, not the full value.
+  const total = `${sym}${parseFloat(order.amountDue ?? order.amount).toFixed(2)}`;
   const items = formatItems(order);
   const paidOn = order.paidAt ? formatDate(order.paidAt) : formatDate(new Date().toISOString());
 

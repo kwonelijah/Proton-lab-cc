@@ -12,7 +12,11 @@
 // Body: { items:[{handle,size,quantity,clubHandle,clubName}],
 //         customer:{name,email,phone}, delivery:'post'|'collection',
 //         address:{line1,line2,city,state,postal_code,country},
-//         website (honeypot), dryRun?, fbp, fbc, gaClientId, gaSessionId, attribution }
+//         website (honeypot), dryRun?, voucher?, fbp, fbc, gaClientId, gaSessionId, attribution }
+// `voucher` is an optional single-use code (config/vouchers.js) for the
+// club: it takes its amount off kit + postage, the order keeps its full value
+// as `amount` (revenue) and records `voucher:{code,amount}` + `amountDue` (what
+// the member transfers). An order the voucher covers in full is paid at once.
 // `dryRun:true` validates and prices without storing or emailing (the live
 // smoke test) and reports whether the store and bank details are configured.
 
@@ -36,6 +40,7 @@ import {
   refOf,
   PAY_WITHIN_DAYS,
 } from '../lib/bank-orders.js';
+import { findVoucher, clubTakesVouchers, isVoucherUsed, voucherDiscount, normaliseCode } from '../lib/vouchers.js';
 import { sendBankTransferReceived, sendInternalNotification } from '../lib/email.js';
 import { notifyAll, newOrderMessage } from '../lib/push.js';
 
@@ -186,6 +191,33 @@ export default async function handler(req, res) {
   }
   const amount = subtotal + shippingAmount;
 
+  // ── Voucher: single use, this club only, off kit + postage ─────────────
+  const voucherCode = normaliseCode(body.voucher);
+  let voucher = null;
+  if (voucherCode) {
+    const found = findVoucher(voucherCode, clubHandle);
+    if (!found) {
+      return res.status(400).json({
+        error: clubTakesVouchers(clubHandle)
+          ? "That voucher code isn't valid — check it and try again."
+          : "This shop doesn't take voucher codes.",
+        field: 'voucher',
+      });
+    }
+    let used;
+    try {
+      used = await isVoucherUsed(found.code);
+    } catch (err) {
+      console.error('voucher check failed:', err);
+      return res.status(503).json({ error: "We couldn't check your voucher just now — please try again in a moment.", field: 'voucher' });
+    }
+    if (used) {
+      return res.status(400).json({ error: 'That voucher code has already been used.', field: 'voucher' });
+    }
+    voucher = { code: found.code, label: found.label, amount: voucherDiscount(found, amount) };
+  }
+  const amountDue = amount - (voucher ? voucher.amount : 0);
+
   const attr = attribution && typeof attribution === 'object' ? attribution : null;
   const attrStr = (v, max = 100) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
   const configured = { store: isStoreConfigured(), details: !!bankDetails() };
@@ -206,9 +238,13 @@ export default async function handler(req, res) {
     subtotal,
     shippingAmount,
     amount,
+    voucher,
+    amountDue,
     currency: 'gbp',
     payBy: payBy.toISOString(),
-    paidAt: null,
+    // Nothing left to transfer: the voucher paid it, so it is paid on placing.
+    paidAt: amountDue === 0 ? created.toISOString() : null,
+    paidVia: amountDue === 0 ? 'voucher' : null,
     paidEmailAt: null,
     productionAt: null,
     dispatchedAt: null,
@@ -243,6 +279,8 @@ export default async function handler(req, res) {
       subtotal: minorToMoney(subtotal),
       shippingAmount: minorToMoney(shippingAmount),
       amount: minorToMoney(amount),
+      voucher: voucher ? { code: voucher.code, label: voucher.label, amount: minorToMoney(voucher.amount) } : null,
+      amountDue: minorToMoney(amountDue),
       payBy: fields.payBy,
       lines: fields.lines,
     });
@@ -303,6 +341,9 @@ export default async function handler(req, res) {
     club,
     clubHandle,
     amount: minorToMoney(amount),
+    voucher: voucher ? { code: voucher.code, label: voucher.label, amount: minorToMoney(voucher.amount) } : null,
+    amountDue: minorToMoney(amountDue),
+    paid: !!rec.paidAt,
     subtotal: minorToMoney(subtotal),
     shippingAmount: minorToMoney(shippingAmount),
     delivery: deliveryMode,

@@ -122,18 +122,48 @@ export default function OrderReceived() {
         ? `Once your payment arrives your kit joins the ${receipt.club} order and goes to the committee for you to collect.`
         : 'Once your payment arrives your kit joins the club order, and we’ll email you when it ships.'
 
+  // Voucher orders: `amount` is the full order value, `amountDue` what is
+  // left to transfer. A fully covered order is already paid.
+  const due = receipt.amountDue ?? receipt.amount
+  const voucher = receipt.voucher && parseFloat(receipt.voucher.amount) > 0 ? receipt.voucher : null
+
+  if (voucher && parseFloat(due) <= 0) {
+    return (
+      <div className="max-w-lg mx-auto px-6 py-24 md:py-32">
+        <p className="text-[10px] uppercase tracking-widest text-proton-grey mb-3">{receipt.ref}</p>
+        <p className="font-playfair text-4xl text-proton-black mb-4">Order confirmed.</p>
+        <p className="text-sm text-proton-black leading-relaxed mb-8">
+          Your {voucher.label.toLowerCase()} covers this order in full (£{receipt.amount}), so there&apos;s nothing to pay.
+          Your kit joins the {receipt.club} order{receipt.delivery === 'post' ? ', and we’ll email you when it ships.' : '.'}
+        </p>
+        <p className="text-sm text-proton-grey leading-relaxed mb-10">
+          {receipt.emailed
+            ? <>We&apos;ve emailed a confirmation to <span className="text-proton-black">{receipt.email}</span>.</>
+            : <>We couldn&apos;t send the confirmation email just now — we&apos;ll resend it shortly.</>}
+        </p>
+        <Link
+          href={receipt.clubHandle ? `/custom/club/${receipt.clubHandle}` : '/custom/club'}
+          className="text-[10px] uppercase tracking-widest text-proton-grey underline underline-offset-4 hover:text-proton-black transition-colors duration-200"
+        >
+          Back to the {receipt.club} shop
+        </Link>
+      </div>
+    )
+  }
+
   return (
     <div className="max-w-lg mx-auto px-6 py-24 md:py-32">
       <p className="text-[10px] uppercase tracking-widest text-proton-grey mb-3">{receipt.ref}</p>
       <p className="font-playfair text-4xl text-proton-black mb-4">Order received.</p>
       <p className="text-sm text-proton-black leading-relaxed mb-8">
-        To confirm it, please pay <strong>£{receipt.amount}</strong> by bank transfer by <strong>{payBy}</strong> using
+        To confirm it, please pay <strong>£{due}</strong> by bank transfer by <strong>{payBy}</strong> using
         the reference below. We match payments to orders by that reference, so copy it exactly.
+        {voucher && <> Your {voucher.label.toLowerCase()} took £{voucher.amount} off the £{receipt.amount} total.</>}
       </p>
 
       <div className="border-t border-proton-light mb-8">
         <CopyField label="Payment reference" value={receipt.payRef} bold />
-        <CopyField label="Amount" value={`£${receipt.amount}`} bold />
+        <CopyField label="Amount" value={`£${due}`} bold />
         <CopyField label="Account name" value={receipt.bank.accountName} />
         <CopyField label="Sort code" value={receipt.bank.sortCode} />
         <CopyField label="Account number" value={receipt.bank.accountNumber} />

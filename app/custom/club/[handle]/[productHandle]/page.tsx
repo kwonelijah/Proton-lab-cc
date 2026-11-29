@@ -101,6 +101,8 @@ export default function ClubProductPage() {
                 price={clubProduct.price}
                 variant={clubProduct.variant}
                 showFit={clubProduct.category !== 'accessories'}
+                fixedFit={club.fixedFit}
+                options={clubProduct.options}
               />
 
               <DeliveryNote

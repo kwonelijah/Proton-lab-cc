@@ -12,6 +12,12 @@ export interface ClubProduct {
   category: 'top' | 'lower' | 'accessories' | 'running'
   // Hide the catalogue product's general photos on this club PDP (club design renders only).
   hideCatalogImages?: boolean
+  // Required build choices shown above the sizes, e.g.
+  // [{ label: 'Team', values: ['Elite', 'Dev'] }]. Each chosen value is
+  // recorded on the size ("Men's M — Elite — Long +2cm"), so one product page
+  // can take orders for designs the factory makes as separate lines. List
+  // the images in the order the gallery should show them.
+  options?: { label: string; values: string[] }[]
   price: string
   image: string
   customImages?: string[]
@@ -51,6 +57,13 @@ export interface Club {
   // only here too — the handle must ALSO be in BANK_TRANSFER_CLUBS in
   // protonlab-backend/config/shipping.js (`npm run audit:stripe` checks).
   bankTransfer?: boolean
+  // Every fitted garment is ordered in this fit: the Men's / Women's choice
+  // is hidden and the fit is still recorded on the size for the dashboard.
+  fixedFit?: "Men's" | "Women's"
+  // £ off per voucher code (bank-transfer shops only). The codes and their
+  // single-use tracking live in the backend (config/vouchers.js); this flag
+  // only shows the voucher field in the basket.
+  voucherAmount?: number
   products: ClubProduct[]
 }
 
@@ -410,6 +423,79 @@ export const clubs: Club[] = [
         image: '/images/clubs/aero-collective-race-team/aeroclctv-aero-socks-front.jpg' },
       { name: 'Aero Overshoes', handle: 'aero-overshoes', category: 'accessories', price: '£25.00',
         image: '/images/clubs/aero-collective-race-team/aeroclctv-aero-overshoes-front.jpg' },
+    ],
+  },
+  {
+    handle: 'taap-racing',
+    name: 'TAAP Racing',
+    password: 'TAAP2026',
+    // Sponsored team pricing in line with Aero Collective (Elijah, 2026-11-29).
+    // Paid by BANK TRANSFER (also in the backend's BANK_TRANSFER_CLUBS) and
+    // posted to each rider at the standard rate (no delivery flag). Every
+    // fitted garment is men's fit; garments come in Elite and Dev designs,
+    // recorded on the size ("Men's M — Elite") so the factory gets them as
+    // separate lines; Training Bib Shorts and SS Training Jersey also take a
+    // length. Seven £300 rider vouchers (backend config/vouchers.js) are paid
+    // by the sponsor on one invoice; the orders still count at full value.
+    bankTransfer: true,
+    fixedFit: "Men's",
+    voucherAmount: 300,
+    windowStart: '2026-11-29',
+    windowEnd: '2026-12-06',
+    tagline: 'All prices are sponsored team pricing (please keep pricing confidential).\nOrder window closes **Sunday 6th December**.\nDelivery expected mid January.\nPay by bank transfer — our account details and your payment reference arrive by email when you place your order.\nHave a team voucher? Enter it in your basket.',
+    products: [
+      { name: 'SS Roadsuit', handle: 'ss-roadsuit', category: 'lower', price: '£90.00',
+        options: [{ label: 'Team', values: ['Elite', 'Dev'] }],
+        image: '/images/clubs/taap-racing/taap-elite-ss-roadsuit-front.jpg',
+        customImages: ['/images/clubs/taap-racing/taap-elite-ss-roadsuit-back.jpg', '/images/clubs/taap-racing/taap-dev-ss-roadsuit-front.jpg', '/images/clubs/taap-racing/taap-dev-ss-roadsuit-back.jpg'] },
+      { name: 'SS Aerosuit', handle: 'ss-aerosuit', category: 'lower', price: '£110.00',
+        options: [{ label: 'Team', values: ['Elite', 'Dev'] }],
+        image: '/images/clubs/taap-racing/taap-elite-ss-aerosuit-front.jpg',
+        customImages: ['/images/clubs/taap-racing/taap-elite-ss-aerosuit-back.jpg', '/images/clubs/taap-racing/taap-dev-ss-aerosuit-front.jpg', '/images/clubs/taap-racing/taap-dev-ss-aerosuit-back.jpg'] },
+      { name: 'LS Speedsuit', handle: 'ls-speedsuit', category: 'lower', price: '£120.00',
+        options: [{ label: 'Team', values: ['Elite', 'Dev'] }],
+        image: '/images/clubs/taap-racing/taap-elite-ls-speedsuit-front.jpg',
+        customImages: ['/images/clubs/taap-racing/taap-elite-ls-speedsuit-back.jpg', '/images/clubs/taap-racing/taap-dev-ls-speedsuit-front.jpg', '/images/clubs/taap-racing/taap-dev-ls-speedsuit-back.jpg'] },
+      { name: 'Training Bib Shorts', handle: 'training-bib-shorts', category: 'lower', price: '£65.00',
+        options: [{ label: 'Team', values: ['Elite', 'Dev'] }, { label: 'Length', values: ['Regular', 'Long +2cm'] }],
+        image: '/images/clubs/taap-racing/taap-elite-training-bib-shorts-front.jpg',
+        customImages: ['/images/clubs/taap-racing/taap-elite-training-bib-shorts-back.jpg', '/images/clubs/taap-racing/taap-dev-training-bib-shorts-front.jpg', '/images/clubs/taap-racing/taap-dev-training-bib-shorts-back.jpg'] },
+      { name: 'SS Training Jersey', handle: 'ss-training-jersey', category: 'top', price: '£45.00',
+        options: [{ label: 'Team', values: ['Elite', 'Dev'] }, { label: 'Length', values: ['Regular', 'Long +2cm'] }],
+        image: '/images/clubs/taap-racing/taap-elite-ss-training-jersey-front.jpg',
+        customImages: ['/images/clubs/taap-racing/taap-elite-ss-training-jersey-back.jpg', '/images/clubs/taap-racing/taap-dev-ss-training-jersey-front.jpg', '/images/clubs/taap-racing/taap-dev-ss-training-jersey-back.jpg'] },
+      { name: 'LS Fleece Jersey', handle: 'ls-fleece-jersey', category: 'top', price: '£65.00',
+        options: [{ label: 'Team', values: ['Elite', 'Dev'] }],
+        image: '/images/clubs/taap-racing/taap-elite-ls-fleece-jersey-front.jpg',
+        customImages: ['/images/clubs/taap-racing/taap-elite-ls-fleece-jersey-back.jpg', '/images/clubs/taap-racing/taap-dev-ls-fleece-jersey-front.jpg', '/images/clubs/taap-racing/taap-dev-ls-fleece-jersey-back.jpg'] },
+      { name: 'Winter Jacket', handle: 'winter-jacket', category: 'top', price: '£80.00',
+        options: [{ label: 'Team', values: ['Elite', 'Dev'] }],
+        image: '/images/clubs/taap-racing/taap-elite-winter-jacket-front.jpg',
+        customImages: ['/images/clubs/taap-racing/taap-elite-winter-jacket-back.jpg', '/images/clubs/taap-racing/taap-dev-winter-jacket-front.jpg', '/images/clubs/taap-racing/taap-dev-winter-jacket-back.jpg'] },
+      { name: 'Summer Gilet', handle: 'summer-gilet', category: 'top', price: '£35.00',
+        options: [{ label: 'Team', values: ['Elite', 'Dev'] }],
+        image: '/images/clubs/taap-racing/taap-elite-summer-gilet-front.jpg',
+        customImages: ['/images/clubs/taap-racing/taap-elite-summer-gilet-back.jpg', '/images/clubs/taap-racing/taap-dev-summer-gilet-front.jpg', '/images/clubs/taap-racing/taap-dev-summer-gilet-back.jpg'] },
+      // Catalogue Winter Gilet has no product photos (blank placeholder), so only the renders show.
+      { name: 'Winter Gilet', handle: 'winter-gilet', category: 'top', hideCatalogImages: true, price: '£50.00',
+        options: [{ label: 'Team', values: ['Elite', 'Dev'] }],
+        image: '/images/clubs/taap-racing/taap-elite-winter-gilet-front.jpg',
+        customImages: ['/images/clubs/taap-racing/taap-elite-winter-gilet-back.jpg', '/images/clubs/taap-racing/taap-dev-winter-gilet-front.jpg', '/images/clubs/taap-racing/taap-dev-winter-gilet-back.jpg'] },
+      // Aero and standard warmers share one design render.
+      { name: 'Aero Arm Warmers', handle: 'aero-arm-warmers', category: 'accessories', price: '£20.00',
+        image: '/images/clubs/taap-racing/taap-aero-arm-warmers-front.jpg' },
+      { name: 'Aero Leg Warmers', handle: 'aero-leg-warmers', category: 'accessories', price: '£25.00',
+        image: '/images/clubs/taap-racing/taap-aero-leg-warmers-front.jpg' },
+      { name: 'Arm Warmers', handle: 'arm-warmers', category: 'accessories', price: '£15.00',
+        image: '/images/clubs/taap-racing/taap-aero-arm-warmers-front.jpg' },
+      { name: 'Aero Socks', handle: 'aero-socks', category: 'accessories', price: '£15.00',
+        image: '/images/clubs/taap-racing/taap-aero-socks-front.jpg' },
+      { name: 'Aero Overshoes', handle: 'aero-overshoes', category: 'accessories', price: '£25.00',
+        image: '/images/clubs/taap-racing/taap-aero-overshoes-front.jpg' },
+      { name: 'Aero Mitts', handle: 'aero-mitts', category: 'accessories', price: '£20.00',
+        image: '/images/clubs/taap-racing/taap-aero-mitts-front.jpg' },
+      { name: 'Leg Warmers', handle: 'leg-warmers', category: 'accessories', price: '£20.00',
+        image: '/images/clubs/taap-racing/taap-aero-leg-warmers-front.jpg' },
     ],
   },
 ]

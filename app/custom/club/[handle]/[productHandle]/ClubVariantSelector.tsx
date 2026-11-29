@@ -21,12 +21,20 @@ interface Props {
   // Show the Men's / Women's fit choice above the sizes. Off for unisex
   // accessories (socks, mitts, warmers, buff).
   showFit?: boolean
+  // Club-wide fixed fit (data/clubs.ts `fixedFit`): the Men's / Women's row
+  // is hidden and this fit is recorded on every fitted garment instead.
+  fixedFit?: Fit
+  // Required build choices from the club product (data/clubs.ts `options`),
+  // e.g. Team: Elite / Dev and Length: Regular / Long +2cm. No defaults; each
+  // chosen value is appended to the size as " — <value>", so the dashboard,
+  // Sizes CSV and emails treat each combination as its own production line.
+  options?: { label: string; values: string[] }[]
 }
 
-type Fit = "Men's" | "Women's"
+export type Fit = "Men's" | "Women's"
 const FITS: Fit[] = ["Men's", "Women's"]
 
-export default function ClubVariantSelector({ variants, productHandle, productName, clubHandle, clubName, price, variant, showFit = true }: Props) {
+export default function ClubVariantSelector({ variants, productHandle, productName, clubHandle, clubName, price, variant, showFit = true, fixedFit, options = [] }: Props) {
   // No default size — 2XS sits first on made-to-order garments, so a
   // preselected first variant would silently order the smallest cut.
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -37,6 +45,7 @@ export default function ClubVariantSelector({ variants, productHandle, productNa
   // factory needs — required, no default, carried on the size string.
   const hasPocketOption = productHandle === 'ls-speedsuit'
   const [pocket, setPocket] = useState<'With' | 'Without' | null>(null)
+  const [picks, setPicks] = useState<Record<string, string>>({})
   const [added, setAdded] = useState(false)
   const { addItem, openCart } = useCartStore()
 
@@ -44,12 +53,17 @@ export default function ClubVariantSelector({ variants, productHandle, productNa
   const baseSize = selected?.selectedOptions.find(o => o.name === 'Size')?.value ?? selected?.title ?? ''
   // Fit is prefixed onto the size (e.g. "Women's M") so it reaches Stripe
   // metadata, the order emails and the dashboard alongside the size.
-  const fitSize = showFit && fit ? `${fit} ${baseSize}` : baseSize
-  const variantSize = variant ? `${fitSize} — ${variant}` : fitSize
+  const askFit = showFit && !fixedFit
+  const chosenFit = showFit ? (fixedFit ?? fit) : null
+  const fitSize = chosenFit ? `${chosenFit} ${baseSize}` : baseSize
+  const variantSize = [fitSize, variant, ...options.map(o => picks[o.label])]
+    .filter(Boolean)
+    .join(' — ')
   const sizeLabel = hasPocketOption && pocket
     ? `${variantSize} — ${pocket === 'With' ? 'Clear Race Number Pocket' : 'No Race Number Pocket'}`
     : variantSize
-  const needsFit = showFit && !fit
+  const needsFit = askFit && !fit
+  const missingOption = options.find(o => !picks[o.label])
   const needsPocket = hasPocketOption && !pocket
   const needsSize = !selected
 
@@ -80,7 +94,7 @@ export default function ClubVariantSelector({ variants, productHandle, productNa
   }, [productHandle])
 
   function handleAddToCart() {
-    if (!selected || needsFit || needsPocket) return
+    if (!selected || needsFit || needsPocket || missingOption) return
     addItem({ clubHandle, clubName, productHandle, productName, size: sizeLabel, price })
     trackMetaEvent('AddToCart', {
       content_ids: [productHandle],
@@ -109,8 +123,35 @@ export default function ClubVariantSelector({ variants, productHandle, productNa
 
   return (
     <div className="space-y-6">
+      {/* Required build choices — e.g. Team (Elite / Dev), Length */}
+      {options.map(o => (
+        <div key={o.label}>
+          <p className="text-[10px] uppercase tracking-widest text-proton-grey mb-3">{o.label}</p>
+          <div className="flex flex-wrap gap-2">
+            {o.values.map(v => {
+              const isSelected = picks[o.label] === v
+              return (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => { setPicks(prev => ({ ...prev, [o.label]: v })); setAdded(false) }}
+                  className={`h-11 px-5 border text-xs uppercase tracking-widest transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-proton-black focus-visible:ring-offset-2 ${
+                    isSelected
+                      ? 'bg-proton-black text-proton-white border-proton-black'
+                      : 'bg-transparent text-proton-black border-proton-mid hover:border-proton-black'
+                  }`}
+                >
+                  {v}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      ))}
+
       {/* Fit selector — Men's / Women's */}
-      {showFit && (
+      {askFit && (
         <div>
           <p className="text-[10px] uppercase tracking-widest text-proton-grey mb-3">Fit</p>
           <div className="flex flex-wrap gap-2">
@@ -195,9 +236,9 @@ export default function ClubVariantSelector({ variants, productHandle, productNa
           size="lg"
           className="w-full justify-center"
           onClick={handleAddToCart}
-          disabled={!selected || needsFit || needsPocket}
+          disabled={!selected || needsFit || needsPocket || !!missingOption}
         >
-          {added ? 'Added to Cart' : needsFit ? "Select Men's or Women's" : needsPocket ? 'Select Race Number Pocket' : needsSize ? 'Select a Size' : 'Add to Cart'}
+          {added ? 'Added to Cart' : missingOption ? `Select ${missingOption.values.join(' or ')}` : needsFit ? "Select Men's or Women's" : needsPocket ? 'Select Race Number Pocket' : needsSize ? 'Select a Size' : 'Add to Cart'}
         </Button>
 
         {added && (
