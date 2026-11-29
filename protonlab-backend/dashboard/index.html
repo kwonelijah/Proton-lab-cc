@@ -752,7 +752,19 @@
   .pl-chip.warn{background:var(--signal)!important}
 
   /* boxes never spill: tags wrap inside their card / cell */
-  .tag{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .tag{max-width:100%;white-space:normal;overflow-wrap:anywhere;display:inline-block;vertical-align:middle}
+  /* Orders: tags move to the next line whole instead of splitting mid-word */
+  tr.ws-row>td:first-child{white-space:normal;min-width:260px;line-height:1.9}
+  tr.ws-row>td:first-child .tag{white-space:nowrap}
+  /* Dispatch controls wrap inside their cell so the table never pushes the page sideways */
+  body:not(.pl-phone) tr.ws-row>td.acts{white-space:normal;min-width:230px;max-width:300px}
+  body:not(.pl-phone) tr.ws-row>td.acts select,body:not(.pl-phone) tr.ws-row>td.acts input{max-width:100%;margin:2px 0}
+  /* Header: Sign out, Settings and New order share one height */
+  header .btn,header .pl-user button{height:36px;min-height:36px;padding:0 14px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;font:600 13px/1 var(--font-body);border-width:1px}
+  /* Club shops list: fixed columns so the dates line up on every row */
+  body:not(.pl-phone) .cs-card{display:grid;grid-template-columns:minmax(200px,1fr) max-content 190px 120px minmax(190px,1fr) max-content;column-gap:18px}
+  body:not(.pl-phone) .cs-card .cs-name{min-width:0}
+  body:not(.pl-phone) .cs-card .cs-chip{justify-self:start}
   .card,.card .row{min-width:0}
   .card .row{row-gap:6px}
   .kpi,.td-item,.pl-contact>div{min-width:0;overflow-wrap:anywhere}
@@ -3932,7 +3944,7 @@ function paintClubList(wrap){
       <span class="proton-spec" style="text-transform:none">
         <input type="date" class="cs-date cs-start" data-key="${esc(x.key)}" data-win="${esc((x.w&&x.w.id)||"")}" value="${esc((x.w&&x.w.start)||"")}" title="Shop window opens"> –
         <input type="date" class="cs-date cs-end" data-key="${esc(x.key)}" data-win="${esc((x.w&&x.w.id)||"")}" value="${esc((x.w&&x.w.end)||"")}" title="Shop window closes"></span>
-      <span class="cs-chip ${x.st.key}">${esc(x.st.label)}</span>${x.extra?`<span class="proton-spec" style="text-transform:none">+${x.extra} more window${x.extra===1?"":"s"}</span>`:""}
+      <span class="cs-chip ${x.st.key}">${esc(x.st.label)}</span><span class="proton-spec cs-extra" style="text-transform:none">${x.extra?`+${x.extra} more window${x.extra===1?"":"s"}`:""}</span>
       <span class="proton-spec" style="text-transform:none;min-width:190px;text-align:right;flex:1 1 auto">${x.agg.orders} order${x.agg.orders===1?"":"s"} · ${x.agg.units} unit${x.agg.units===1?"":"s"} · £${Math.round(x.agg.net).toLocaleString()}</span>
       <button class="btn small cs-openbtn" data-key="${esc(x.key)}">Open →</button>
     </div>`;
