@@ -13,6 +13,8 @@
    windows  clubShopData.windows — {<handle|name:x>: [{id,label,start,end}]}
    unmatchedInvoices  [{no, total, client, at}] invoices uploaded from the Mac with no matching deal
    planner  plannerData {club:{<orderId>:{phases:[{title,start,end}]}}} — stage start + expected end
+   rnd      R&D orders (state section "rnd"): factory samples at the factory join
+            In production (tagged R&D); rider kit not yet posted joins Ready to dispatch
    In production (2026-11-30): deals at Factory Processing / In Production, with
    days in the stage, the Planner phase's end as "due" (amber once past, red 7+
    days past) and units; club orders (and custom-kit parcels) whose deal is still
@@ -141,7 +143,10 @@
       else readyNow.push(o);
     }
     const plan = (input.planner && input.planner.club) || {};
-    const production = live.filter((o) => PROD_STAGES[o.stage]).map((o) => {
+    const rnd = (Array.isArray(input.rnd) ? input.rnd : []).filter((r) => r && r.id);
+    const rndProd = rnd.filter((r) => r.type !== 'rider' && PROD_STAGES[r.stage])
+      .map((r) => ({ ...r, club: 'R&D · ' + (r.title || 'Sample'), qty: (r.items || []).reduce((t, i) => t + (Number(i.qty) || 0), 0), _rnd: true }));
+    const production = live.filter((o) => PROD_STAGES[o.stage]).concat(rndProd).map((o) => {
       const ph = ((plan[o.id] && plan[o.id].phases) || []).find((p) => p && p.title === PROD_STAGES[o.stage]);
       const since = ph && ph.start && ph.start <= t ? ph.start : String(o.updated || '').slice(0, 10);
       const due = ph && ph.end ? ph.end : '';
@@ -152,7 +157,7 @@
       if (Number(o.qty) > 0) parts.push(plural(Number(o.qty), 'unit'));
       if (n) parts.push(`${plural(n, 'member order')} waiting`);
       return { id: 'prod:' + o.id, title: o.club || 'Untitled', sub: parts.join(' · '), late, due,
-        severity: late > RULES.productionLateDays ? 'high' : late > 0 ? 'mid' : 'low', target: { type: 'pipeline', id: o.id } };
+        severity: late > RULES.productionLateDays ? 'high' : late > 0 ? 'mid' : 'low', target: { type: o._rnd ? 'rnd' : 'pipeline', id: o.id } };
     }).sort((a, b) => (Math.max(0, b.late) - Math.max(0, a.late)) || String(a.due || '9').localeCompare(String(b.due || '9')) || a.title.localeCompare(b.title))
       .map(({ late, due, ...it }) => it);
     sections.push({ key: 'production', title: 'In production', items: production });
@@ -168,11 +173,15 @@
       if (d && (!g.oldest || d < g.oldest)) g.oldest = d;
       groups.set(key, g);
     }
+    const riderKit = rnd.filter((r) => r.type === 'rider' && !r.dispatchedAt && r.stage !== 'delivered');
     const dispatch = [...groups.values()].sort((a, b) => (a.club - b.club) || b.n - a.n).map((g) => {
       const age = g.oldest ? daysBetween(g.oldest, t) : 0;
       return { id: 'dispatch:' + g.key, title: g.title, sub: `${plural(g.n, 'order')} to dispatch${g.oldest ? ` · oldest ${fmt(g.oldest)}` : ''}`,
         severity: !g.club && age >= 3 ? 'mid' : 'low', target: g.club ? { type: 'club', id: g.key } : { type: 'retail', id: g.first } };
     });
+    for (const r of riderKit) dispatch.push({ id: 'rnd:' + r.id, title: 'R&D rider kit · ' + ((r.rider && r.rider.name) || r.title || 'Rider'),
+      sub: `${plural((r.items || []).reduce((t, i) => t + (Number(i.qty) || 0), 0), 'piece')} to post${r.orderedDate ? ` · since ${fmt(r.orderedDate)}` : ''}`,
+      severity: 'low', target: { type: 'rnd', id: r.id } });
     sections.push({ key: 'dispatch', title: 'Ready to dispatch', items: dispatch });
 
     // 6. Refunds to receive back — refunded orders whose kit hasn't come back yet
@@ -206,7 +215,7 @@
       awaiting: waiting.length,
       production: production.length,
       productionLate: production.filter((x) => x.severity === 'high').length,
-      dispatch: readyNow.length,
+      dispatch: readyNow.length + riderKit.length,
       returns: returns.length,
       invoices: unmatched.length,
       stalled: stalled.length,

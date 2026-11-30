@@ -264,6 +264,24 @@
   .li-row .li-del,.doc-row .doc-del{background:transparent;border:1px solid transparent;color:var(--text-muted);cursor:pointer;font-size:18px;line-height:1;padding:2px 7px;border-radius:var(--r-xs)}
   .li-row .li-del:hover,.doc-row .doc-del:hover{color:var(--text-strong);background:var(--surface-muted)}
   .li-row .li-sz.on{border-color:var(--hl);color:var(--text-strong)}
+  /* R&D page (2026-11-30) */
+  .rnd-head{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:4px 0 14px}
+  .rnd-title{margin:0;font:700 22px/1.2 var(--font-body);color:var(--text-strong)}
+  .rnd-acts{display:flex;gap:8px;flex-wrap:wrap}
+  .rnd-kpis{padding:0!important;margin:0 0 14px}
+  .rnd-filter{margin:0 0 14px;display:inline-flex}
+  .rnd-sec{margin:0 0 18px} .rnd-sec h3{display:flex;align-items:center;gap:8px;font:600 13px var(--font-body);color:var(--text-muted);margin:0 0 8px}
+  .rnd-list{display:flex;flex-direction:column;background:var(--surface-raised);border:1px solid var(--line-hairline);border-radius:var(--r-md);overflow:hidden}
+  .rnd-row{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) 70px 110px 130px;gap:12px;align-items:center;padding:12px 16px;border-top:1px solid var(--line-hairline)}
+  .rnd-row:first-child{border-top:0} .rnd-row:hover{background:var(--surface-muted)} .rnd-row:focus-visible{outline:2px solid var(--hl);outline-offset:-2px}
+  .rnd-t{display:flex;flex-direction:column;min-width:0} .rnd-t b{font-weight:600;color:var(--text-strong)} .rnd-t span{font-size:12.5px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rnd-m{font-size:13px;color:var(--text-data);text-align:right;font-variant-numeric:tabular-nums}
+  .rnd-row .tag{justify-self:end}
+  .rnd-fac{width:auto;min-width:320px;background:var(--surface-raised);border:1px solid var(--line-hairline);border-radius:var(--r-md);border-collapse:separate;overflow:hidden}
+  .rnd-total{font:600 16px var(--font-body);color:var(--text-strong);padding:8px 0}
+  .rnd-warn{color:var(--c-amber)!important}
+  .rnd-tostock{display:inline-flex;gap:6px;align-items:center}
+  body.pl-phone .rnd-row{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto} body.pl-phone .rnd-row .rnd-m:first-of-type{display:none}
   .f-sect.f-sect-act{display:flex;flex-direction:row!important;align-items:center;justify-content:space-between;gap:12px}
   .li-row input.li-qty[readonly]{color:var(--text-muted);background:transparent}
   .li-sizes{flex:1 1 100%;min-width:0;max-width:100%;overflow-x:auto;padding:4px 0 2px;display:flex;align-items:flex-end;gap:12px}
@@ -946,6 +964,7 @@
       <button data-view="webshop">Orders</button>
       <button data-view="stock">Stock</button>
     </div></div>
+    <div class="nav-group"><span class="nav-group-label"></span><div class="seg"><button data-view="rnd">R&amp;D</button></div></div>
     <div class="nav-group"><span class="nav-group-label"></span><div class="seg"><button data-view="analytics">Analytics</button></div></div>
   </div>
 </aside>
@@ -977,6 +996,7 @@
 <div id="webshopView" class="tablewrap hidden"></div>
 <div id="clubshopsView" class="tablewrap hidden"></div>
 <div id="stockView" class="tablewrap hidden"></div>
+<div id="rndView" class="tablewrap hidden"></div>
 <div id="plannerView" class="tablewrap hidden"></div>
 <div id="analyticsView" class="tablewrap hidden"></div>
 
@@ -1218,6 +1238,13 @@
 
 <datalist id="docLabels"></datalist>
 <!-- Order-form drop: remap products, then queue a stock movement -->
+<div class="overlay hidden" id="rndOverlay">
+  <div class="modal">
+    <div class="modal-head"><h3 id="rndTitleH">R&amp;D</h3><button class="x" id="rndCloseX" aria-label="Close">&times;</button></div>
+    <div class="modal-body" id="rndBody"></div>
+    <div class="modal-foot"><button class="btn ghost danger" id="rndDeleteBtn" type="button">Delete</button><span class="spacer"></span><button class="btn ghost" id="rndCancelBtn" type="button">Cancel</button><button class="btn primary" id="rndSaveBtn" type="button">Save</button></div>
+  </div>
+</div>
 <div class="overlay hidden" id="stockDropOverlay">
   <div class="modal" style="width:min(660px,94vw)">
     <div class="modal-head">
@@ -1397,7 +1424,7 @@ const VIEW_STREAM = {today:null, overview:null, analytics:null, board:"custom", 
 /* Which figure strip each view shows (2026-11-27): pages with their own figures (Orders, club pages) or none needed (Planner) show none; Stock shows stock figures. VIEW_STREAM still drives the custom/retail split elsewhere. */
 const VIEW_KPIS = {board:"custom", table:"custom", completed:"custom", stock:"stock"};
 const STREAM_LABEL = {custom:["Custom kit","made-to-order club kit · pipeline, club shops, planner"], retail:["Retail","Summer 2026 stock sold on protonlab.cc · orders, stock"]};
-const VIEW_IDS = ["today","overview","board","table","completed","webshop","clubshops","stock","planner","analytics"];
+const VIEW_IDS = ["today","overview","board","table","completed","webshop","clubshops","stock","planner","rnd","analytics"];
 function renderKPIs(){
   const el = document.getElementById("kpis");
   const stream = VIEW_KPIS[view];
@@ -2404,7 +2431,7 @@ function deleteOrder(){
 
 /* ---------- export/import ---------- */
 function exportJSON(){
-  download("proton-orders-"+today()+".json", JSON.stringify({orders, manualOrders, planner: plannerData, clubShops: clubShopData, retailCosts, analytics: anInputs, stockAliases: loadAliases()},null,2), "application/json");
+  download("proton-orders-"+today()+".json", JSON.stringify({orders, manualOrders, planner: plannerData, clubShops: clubShopData, retailCosts, analytics: anInputs, rnd: rndList, stockAliases: loadAliases()},null,2), "application/json");
 }
 function exportCSV(){
   const cols=["club","contact","email","source","stage","type","webshopClub","items","docs","qty","value","shippingCollected","paidVia","invoiceAmount","invoicePaidDate","cost","designFee","postageEvri","freightCost","intlParcelsCost","design","factoryOrder","tracking","nextDate","deliveredDate","next","notes","created","updated"];
@@ -2456,6 +2483,7 @@ function importJSON(file){
       if(d.retailCosts && typeof d.retailCosts==="object"){ retailCosts=rcNormalize(d.retailCosts); rcSave(); }
       if(d.analytics && typeof d.analytics==="object"){ anInputs=anNormalizeInputs(d.analytics); anSaveInputs(); }
       if(d.stockAliases && typeof d.stockAliases==="object" && !Array.isArray(d.stockAliases)) localStorage.setItem(STOCK_ALIAS_KEY, JSON.stringify(d.stockAliases));
+      if(Array.isArray(d.rnd)){ rndList=d.rnd; rndSave(); }
       save(); alert(`Imported ${d.orders.length} orders${d.manualOrders?` + ${d.manualOrders.length} manual web-shop orders`:""}.`);
     }
     else alert("Invalid file.");
@@ -3076,7 +3104,7 @@ async function wsSendManual(kind, o, tracking){
     method:"POST", headers:{"Content-Type":"application/json"},
     body: JSON.stringify({ action:"send", kind, tracking,
       order:{ id:o.id, ref:o.ref, amount:o.amount, email:o.email, name:o.name, phone:o.phone,
-        club:o.club||"", product:o.items, shippingMethod:wsServiceOf(o),
+        club:o.club||"", product:o.items, ...(Array.isArray(o.lineItems)? {lineItems:o.lineItems} : {}), shippingMethod:wsServiceOf(o),
         shipping:(o.addr&&(o.addr.line1||o.addr.city))?{name:o.name,address:{line1:o.addr.line1,line2:o.addr.line2||null,city:o.addr.city,state:o.addr.state||null,postal_code:o.addr.postal_code,country:o.addr.country}}:null,
         date:(o.date||today())+"T12:00:00.000Z" } })
   });
@@ -5126,8 +5154,9 @@ function seedClubChart(o){
 }
 function openClubChart(orderId){
   if(!plannerData.club[orderId]){
-    const o = orders.find(x=>x.id===orderId); if(!o) return;
-    plannerData.club[orderId] = seedClubChart(o); plannerSave();
+    const o = orders.find(x=>x.id===orderId);
+    if(!o){ const r=rndList.find(x=>x.id===orderId); if(!r) return; rndSeedChart(r); }
+    else { plannerData.club[orderId] = seedClubChart(o); plannerSave(); }
   }
   plannerRef = {kind:"club", orderId}; plannerScreen = "chart"; renderPlanner();
 }
@@ -5196,7 +5225,7 @@ function plChart(){
             get items(){ return c.items; }, setItems:a=>{ c.items = a; }};
   }
   if(plannerRef.kind === "club"){
-    const o = orders.find(x=>x.id===plannerRef.orderId), ch = plannerData.club[plannerRef.orderId];
+    const o = plDealById(plannerRef.orderId), ch = plannerData.club[plannerRef.orderId];
     return (o && ch) ? {kind:"club", title:o.club||"Untitled", order:o, phases:ch.phases} : null;
   }
   return null;
@@ -5221,7 +5250,8 @@ function plClubRows(ch){
               bars:[plBar(p, PHASE_COLORS[p.title]||"var(--c-grey)", {cur:p.title===cur})]}));
 }
 function plOverviewRows(){
-  return orders.filter(o=>["order","factory","production","delivery"].includes(o.stage)).map(o=>{
+  return orders.filter(o=>["order","factory","production","delivery"].includes(o.stage))
+    .concat(rndList.filter(r=>r.type!=="rider" && ["factory","production"].includes(r.stage)).map(r=>plDealById(r.id))).map(o=>{
     const ch = plannerData.club[o.id], st = stageMap[o.stage]||{};
     return {type:"item", readonly:true, drill:o.id, label:o.club||"Untitled",
             sub: ch? (st.name||"") : "no plan yet",
@@ -5631,6 +5661,287 @@ function plRenderAnalytics(){
   plAnalyticsLoading = plAnalyticsLoading || new Promise((res, rej)=>{ const sc = document.createElement("script"); sc.src = "/analytics.js"; sc.onload = res; sc.onerror = ()=>{ plAnalyticsLoading = null; rej(new Error("load")); }; document.head.appendChild(sc); });
   return plAnalyticsLoading.then(()=>{ if(view==="analytics") renderAnalytics(); }).catch(()=>{ if(el) el.innerHTML = `<div class="empty">Couldn't load Analytics — check the connection and open the tab again.</div>`; });
 }
+/* ---------- R&D (2026-11-30): factory test samples + rider / ambassador kit ----------
+   Company expense, never revenue: nothing here feeds Overview, revenue, AOV or
+   margins. Spend totals live on this page and in Analytics "R&D spend by month".
+   Separate from samples sent to clubs/teams (that flow is untouched).
+   Record (state section "rnd", localStorage proton_rnd_v1):
+   {id, type:"factory"|"rider", title, stage, factory, orderedDate, deliveredDate,
+    items:[{name, handle, size, qty, unitCost, endUp, stockedAt, stockedQty}],
+    freight, designFee, postage, invoiceNo, invoiceAmount, invoicePaidDate,
+    outcome, outcomeNotes, rider:{name,email,phone,instagram,addr}, fromStock,
+    stockTakenAt, tracking, dispatchedAt, emailSentAt, notes, docs, created, updated}
+   Costs are GBP as paid (incl. VAT/duty). Factory items cost qty × unit cost;
+   rider kit taken from stock costs nothing (only postage). */
+const RND_KEY = "proton_rnd_v1";
+const RND_STAGES = [
+  {key:"ordered",    name:"Ordered",            color:"var(--c-grey)"},
+  {key:"factory",    name:"Factory Processing", color:"var(--c-amber)"},
+  {key:"production", name:"In Production",      color:"var(--c-blue)"},
+  {key:"delivered",  name:"Delivered",          color:"var(--c-green)"},
+];
+const RND_RIDER_STAGE = { ordered:"To post", delivered:"Posted" };
+const RND_TEMPLATE = [["Factory Processing",7],["Production",21]];
+const RND_OUTCOMES = [["","—"],["approved","Approved"],["changes","Changes needed"],["rejected","Rejected"]];
+const RND_ENDUP = [["","—"],["stock","Kept as stock"],["rider","Given to a rider"],["reference","Kept for reference"],["returned","Returned / binned"]];
+let rndList = rndLoad();
+let rndFilter = "all";
+let rndEditing = null;   /* working copy while the editor is open */
+function rndLoad(){ try{ const d=JSON.parse(localStorage.getItem(RND_KEY)); return Array.isArray(d)? d : []; }catch(e){ return []; } }
+function rndSave(){ localStorage.setItem(RND_KEY, JSON.stringify(rndList)); }
+function rndItemsCost(r){ return r.type==="rider"? 0 : (r.items||[]).reduce((t,i)=>t+(+i.qty||0)*(+i.unitCost||0),0); }
+function rndTotal(r){ return rndItemsCost(r)+(+r.freight||0)+(+r.designFee||0)+(+r.postage||0); }
+function rndSpendDate(r){ return String(r.invoicePaidDate || r.orderedDate || r.created || "").slice(0,10); }
+function rndStageName(r){ return r.type==="rider"? (RND_RIDER_STAGE[r.stage]||"To post") : ((RND_STAGES.find(s=>s.key===r.stage)||{}).name||r.stage); }
+function rndFactories(){ return [...new Set(rndList.map(r=>String(r.factory||"").trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b)); }
+function rndQty(r){ return (r.items||[]).reduce((t,i)=>t+(+i.qty||0),0); }
+const gbp0 = v=>"£"+(+v||0).toLocaleString("en-GB",{minimumFractionDigits:2,maximumFractionDigits:2});
+
+/* Planner chart: Factory Processing 7 days + Production 21 days from the order date. */
+function rndSeedChart(r){
+  let s = r.orderedDate || today();
+  const phases = RND_TEMPLATE.map(([title,days])=>{ const p={id:uid(), title, start:s, end:addDays(s,days-1), notes:"", done:false, auto:true}; s=addDays(s,days); return p; });
+  plannerData.club[r.id] = {phases, rnd:true}; plannerSave();
+}
+
+function renderRnd(){
+  const wrap = document.getElementById("rndView"); if(!wrap) return;
+  const t = today(), y = t.slice(0,4), m = t.slice(0,7);
+  const spend = (f)=>rndList.filter(f).reduce((s,r)=>s+rndTotal(r),0);
+  const atFactory = rndList.filter(r=>r.type!=="rider" && (r.stage==="factory"||r.stage==="production")).length;
+  const riderYear = rndList.filter(r=>r.type==="rider" && String(r.dispatchedAt||r.created||"").slice(0,4)===y).length;
+  const shown = rndList.filter(r=> rndFilter==="all" || r.type===rndFilter);
+  const groups = (rndFilter==="rider"
+      ? [{key:"ordered",name:"To post"},{key:"delivered",name:"Posted"}]
+      : RND_STAGES).map(g=>({g, list:shown.filter(r=> r.stage===g.key || (rndFilter!=="rider" && r.type==="rider" && g.key==="delivered" && r.stage==="delivered"))}));
+  const byFactory = {};
+  for(const r of rndList) if(r.type!=="rider"){ const f=String(r.factory||"").trim()||"—"; (byFactory[f]=byFactory[f]||{n:0,spend:0}); byFactory[f].n++; byFactory[f].spend+=rndTotal(r); }
+  const rowHTML = r=>`<button type="button" class="rnd-row" data-id="${esc(r.id)}">
+      <span class="rnd-t"><b>${esc(r.title||"Untitled")}</b><span>${r.type==="rider"? "Rider kit"+(r.rider&&r.rider.name?" · "+esc(r.rider.name):"") : "Factory sample"+(r.factory?" · "+esc(r.factory):"")}${r.orderedDate?" · "+fmtDate(r.orderedDate):""}</span></span>
+      <span class="rnd-m">${rndQty(r)} pcs</span>
+      <span class="rnd-m">${r.type==="rider"? (r.tracking? esc(r.tracking) : "—") : gbp0(rndTotal(r))}</span>
+      <span class="tag${r.outcome==="approved"?" shop":r.outcome==="rejected"?" invoice":""}">${r.type==="rider"||!r.outcome? rndStageName(r) : (RND_OUTCOMES.find(o=>o[0]===r.outcome)||["",""])[1]}</span>
+    </button>`;
+  wrap.innerHTML = `
+    <div class="rnd-head"><div><div class="proton-spec" style="text-transform:none">Factory test samples and rider kit · company expense, kept out of revenue and margins</div></div>
+      <div class="rnd-acts"><button class="btn" id="rndNewRider">New rider kit</button><button class="btn primary" id="rndNewSample">New factory sample</button></div></div>
+    <div class="kpis rnd-kpis">
+      <div class="kpi"><div class="label">Spend this month</div><div class="val">${gbp0(spend(r=>rndSpendDate(r).slice(0,7)===m))}</div><div class="sub">as paid, incl. VAT/duty</div></div>
+      <div class="kpi"><div class="label">Spend ${y}</div><div class="val">${gbp0(spend(r=>rndSpendDate(r).slice(0,4)===y))}</div><div class="sub">all time ${gbp0(spend(()=>true))}</div></div>
+      <div class="kpi"><div class="label">At the factory</div><div class="val">${atFactory}</div><div class="sub">factory processing or in production</div></div>
+      <div class="kpi"><div class="label">Rider kit ${y}</div><div class="val">${riderYear}</div><div class="sub">parcels given out</div></div>
+    </div>
+    <div class="seg rnd-filter" role="group" aria-label="Show">${[["all","All"],["factory","Factory samples"],["rider","Rider kit"]].map(([k,l])=>`<button type="button" data-f="${k}" class="${rndFilter===k?"active":""}">${l}</button>`).join("")}</div>
+    ${shown.length? groups.filter(x=>x.list.length).map(x=>`<section class="rnd-sec"><h3><i class="td-dot" style="background:${x.g.color||"var(--c-grey)"}"></i>${esc(x.g.name)} <span class="pill">${x.list.length}</span></h3>
+      <div class="rnd-list">${x.list.sort((a,b)=>String(b.orderedDate||b.created||"").localeCompare(String(a.orderedDate||a.created||""))).map(rowHTML).join("")}</div></section>`).join("")
+      : `<div class="empty">No R&amp;D orders yet — add a factory sample or rider kit.</div>`}
+    ${Object.keys(byFactory).length? `<section class="rnd-sec"><h3>Spend by factory</h3><table class="rnd-fac"><thead><tr><th>Factory</th><th class="num" style="text-align:right">Orders</th><th class="num" style="text-align:right">Spend</th></tr></thead><tbody>
+      ${Object.entries(byFactory).sort((a,b)=>b[1].spend-a[1].spend).map(([f,v])=>`<tr><td style="font-weight:500">${esc(f)}</td><td class="num" style="text-align:right">${v.n}</td><td class="num" style="text-align:right">${gbp0(v.spend)}</td></tr>`).join("")}</tbody></table></section>` : ""}`;
+  wrap.querySelectorAll(".rnd-filter button").forEach(b=>b.onclick=()=>{ rndFilter=b.dataset.f; renderRnd(); });
+  wrap.querySelectorAll(".rnd-row").forEach(b=>b.onclick=()=>rndOpen(b.dataset.id));
+  document.getElementById("rndNewSample").onclick=()=>rndOpen(null,"factory");
+  document.getElementById("rndNewRider").onclick=()=>rndOpen(null,"rider");
+}
+
+function rndOpen(id, type){
+  const ex = id && rndList.find(r=>r.id===id);
+  rndEditing = ex? JSON.parse(JSON.stringify(ex)) : { id:"rd"+uid(), type:type||"factory", title:"", stage:"ordered", factory:"", orderedDate:today(),
+    items:[], freight:"", designFee:"", postage:"", invoiceNo:"", invoiceAmount:"", invoicePaidDate:"", outcome:"", outcomeNotes:"",
+    rider:{name:"",email:"",phone:"",instagram:"",addr:{line1:"",line2:"",city:"",postal_code:"",country:"GB"}}, fromStock:true, docs:[], notes:"", created:today() };
+  rndEditing.rider = rndEditing.rider || {name:"",email:"",phone:"",instagram:"",addr:{}};
+  rndEditing.rider.addr = rndEditing.rider.addr || {};
+  rndEditing._new = !ex;
+  if(rndEditing.type==="rider" && !(stockState && stockState.rows) && typeof stockLoad==="function") stockLoad().then(()=>{ if(rndEditing) rndPaintEditor(); }).catch(()=>{});
+  rndPaintEditor();
+  document.getElementById("rndOverlay").classList.remove("hidden");
+}
+function rndClose(){ rndEditing=null; document.getElementById("rndOverlay").classList.add("hidden"); }
+function rndStockOf(handle, size){ const r=(stockState&&stockState.rows||[]).find(x=>x.handle===handle && x.size===size); return r? (+r.quantity||0) : null; }
+
+function rndPaintEditor(){
+  const r = rndEditing; if(!r) return;
+  const rider = r.type==="rider";
+  const body = document.getElementById("rndBody");
+  document.getElementById("rndTitleH").textContent = r._new? (rider? "New rider kit" : "New factory sample") : (r.title || (rider? "Rider kit" : "Factory sample"));
+  const catOpts = sel=>`<option value="">Free text…</option>`+CATALOG.map(g=>`<optgroup label="${esc(g.group)}">`+g.items.map(([n,,h])=>`<option value="${esc(h)}"${h===sel?" selected":""}>${esc(n)}</option>`).join("")+`</optgroup>`).join("");
+  const sizeOpts = (h,sel)=>{ const list=h? sizesFor(h) : []; return `<option value="">—</option>`+list.concat(sel&&!list.includes(sel)?[sel]:[]).map(s=>`<option${s===sel?" selected":""}>${esc(s)}</option>`).join(""); };
+  const delivered = !rider && r.stage==="delivered";
+  const itemRow = (it,i)=>{
+    const st = rider && it.handle && it.size? rndStockOf(it.handle,it.size) : null;
+    const warn = rider && !r.stockTakenAt && st!=null && st < (+it.qty||0);
+    return `<div class="li-row rnd-item" data-i="${i}">
+      <select class="ri-cat" aria-label="Product">${catOpts(it.handle||"")}</select>
+      ${it.handle? "" : `<input class="ri-name" value="${esc(it.name||"")}" placeholder="Product (e.g. Gravelsuit v2 — lighter mesh)" aria-label="Product name">`}
+      ${it.handle? `<select class="ri-size" aria-label="Size">${sizeOpts(it.handle,it.size)}</select>` : `<input class="ri-size-t" value="${esc(it.size||"")}" placeholder="size" style="width:74px" aria-label="Size">`}
+      <input class="ri-qty" type="number" min="0" step="1" value="${esc(it.qty??"")}" placeholder="qty" style="width:62px" aria-label="Quantity">
+      ${rider? "" : `<input class="ri-cost" type="number" min="0" step="0.01" value="${esc(it.unitCost??"")}" placeholder="£ each" style="width:84px" aria-label="Unit cost">`}
+      ${!rider? `<select class="ri-end" aria-label="Where it ended up">${RND_ENDUP.map(([k,l])=>`<option value="${k}"${(it.endUp||"")===k?" selected":""}>${l}</option>`).join("")}</select>` : ""}
+      ${delivered && it.handle && it.size? (it.stockedAt? `<span class="tag shop" title="Added to Stock">+${it.stockedQty} in stock ${fmtDate(it.stockedAt)}</span>`
+          : `<span class="rnd-tostock"><input class="ri-stockqty" type="number" min="1" step="1" value="${esc(it.qty||1)}" style="width:56px" aria-label="Units to add to stock"><button type="button" class="btn small ri-tostock">Move to stock</button></span>`) : ""}
+      ${warn? `<span class="proton-spec rnd-warn">only ${st} in stock</span>` : ""}
+      ${r.stockTakenAt && rider? "" : `<button class="li-del" type="button" title="Remove item" aria-label="Remove item">×</button>`}
+    </div>`; };
+  const stageSel = rider
+    ? `<select id="rd_stage" disabled><option>${esc(rndStageName(r))}</option></select>`
+    : `<select id="rd_stage">${RND_STAGES.map(s=>`<option value="${s.key}"${s.key===r.stage?" selected":""}>${s.name}</option>`).join("")}</select>`;
+  body.innerHTML = `
+    <h4 class="f-sect">Details</h4>
+    <div class="field"><label>Title</label><input id="rd_title" value="${esc(r.title||"")}" placeholder="${rider? "e.g. Kit for Sam — winter" : "e.g. Gravelsuit v1 samples"}"></div>
+    <div class="field"><label>Stage</label>${stageSel}</div>
+    ${rider? "" : `<div class="field"><label>Factory</label><input id="rd_factory" list="rndFactories" value="${esc(r.factory||"")}" placeholder="e.g. Tarstone"><datalist id="rndFactories">${rndFactories().map(f=>`<option value="${esc(f)}">`).join("")}</datalist></div>`}
+    <div class="field"><label>${rider? "Date" : "Ordered"}</label><input id="rd_ordered" type="date" value="${esc(r.orderedDate||"")}"></div>
+    ${rider? `
+    <h4 class="f-sect">Rider</h4>
+    <div class="field"><label>Name</label><input id="rd_rname" value="${esc(r.rider.name||"")}"></div>
+    <div class="field"><label>Email</label><input id="rd_remail" type="email" value="${esc(r.rider.email||"")}" placeholder="for the 'kit on its way' email"></div>
+    <div class="field"><label>Phone</label><input id="rd_rphone" value="${esc(r.rider.phone||"")}"></div>
+    <div class="field"><label>Instagram</label><input id="rd_rinsta" value="${esc(r.rider.instagram||"")}" placeholder="@handle"></div>
+    <div class="field full"><label>Address</label><input id="rd_a1" value="${esc(r.rider.addr.line1||"")}" placeholder="Line 1"></div>
+    <div class="field"><label>Line 2</label><input id="rd_a2" value="${esc(r.rider.addr.line2||"")}"></div>
+    <div class="field"><label>Town / city</label><input id="rd_acity" value="${esc(r.rider.addr.city||"")}"></div>
+    <div class="field"><label>Postcode</label><input id="rd_apc" value="${esc(r.rider.addr.postal_code||"")}"></div>
+    <div class="field"><label>Country</label><input id="rd_acountry" value="${esc(r.rider.addr.country||"GB")}" maxlength="2" style="text-transform:uppercase"></div>` : ""}
+    <h4 class="f-sect f-sect-act">Items ${rider? `<span class="proton-spec" style="text-transform:none;font-weight:500">${r.stockTakenAt? "taken from stock "+fmtDate(r.stockTakenAt) : "taken from stock when saved · no cost recorded"}</span>` : ""}</h4>
+    <div class="field full"><div class="li-wrap" id="rndItems">${(r.items||[]).map(itemRow).join("") || `<div class="li-empty">No items yet.</div>`}
+      <div class="li-foot">${r.stockTakenAt && rider? "" : `<button type="button" class="btn small" id="rndAddItem">Add item</button>`}<span class="li-sum">${rndQty(r)} pcs${rider? "" : " · items "+gbp0(rndItemsCost(r))}</span></div></div></div>
+    <h4 class="f-sect">Costs <span class="hint">— GBP as paid, incl. any VAT / duty</span></h4>
+    ${rider? "" : `<div class="field"><label>Freight / import</label><input id="rd_freight" type="number" min="0" step="0.01" value="${esc(r.freight??"")}"></div>
+    <div class="field"><label>Design / setup fee <span class="hint">— if any</span></label><input id="rd_design" type="number" min="0" step="0.01" value="${esc(r.designFee??"")}"></div>`}
+    <div class="field"><label>Postage out</label><input id="rd_postage" type="number" min="0" step="0.01" value="${esc(r.postage??"")}"></div>
+    <div class="field"><label>Total</label><div class="rnd-total" id="rd_total">${gbp0(rndTotal(r))}</div></div>
+    ${rider? "" : `
+    <h4 class="f-sect">Factory invoice</h4>
+    <div class="field"><label>Invoice no.</label><input id="rd_invno" value="${esc(r.invoiceNo||"")}"></div>
+    <div class="field"><label>Amount</label><input id="rd_invamt" type="number" min="0" step="0.01" value="${esc(r.invoiceAmount??"")}"></div>
+    <div class="field"><label>Paid</label><input id="rd_invpaid" type="date" value="${esc(r.invoicePaidDate||"")}"></div>
+    <h4 class="f-sect">Outcome</h4>
+    <div class="field"><label>Decision</label><select id="rd_outcome">${RND_OUTCOMES.map(([k,l])=>`<option value="${k}"${(r.outcome||"")===k?" selected":""}>${l}</option>`).join("")}</select></div>
+    <div class="field full"><label>Notes <span class="hint">— what to change next round</span></label><textarea id="rd_onotes" rows="2">${esc(r.outcomeNotes||"")}</textarea></div>`}
+    ${rider? `
+    <h4 class="f-sect">Dispatch</h4>
+    ${r.dispatchedAt? `<div class="field full"><div class="proton-spec" style="text-transform:none">Posted ${fmtDate(r.dispatchedAt)}${r.tracking? " · tracking "+esc(r.tracking) : ""}${r.emailSentAt? " · email sent" : r.rider.email? "" : " · no email (no address)"}</div></div>`
+      : `<div class="field"><label>Evri tracking</label><input id="rd_track" value="${esc(r.tracking||"")}" placeholder="tracking number"></div>
+    <div class="field"><label>&nbsp;</label><button type="button" class="btn primary" id="rd_dispatch">Post kit${r.rider.email? " + email rider" : ""}</button></div>`}` : ""}
+    <h4 class="f-sect">Notes</h4>
+    <div class="field full"><textarea id="rd_notes" rows="3">${esc(r.notes||"")}</textarea></div>`;
+  rndWireEditor();
+}
+function rndReadForm(){
+  const r=rndEditing, v=id=>{ const el=document.getElementById(id); return el? el.value : undefined; };
+  const set=(k,id)=>{ const x=v(id); if(x!==undefined) r[k]=x; };
+  set("title","rd_title"); set("factory","rd_factory"); set("orderedDate","rd_ordered");
+  set("freight","rd_freight"); set("designFee","rd_design"); set("postage","rd_postage");
+  set("invoiceNo","rd_invno"); set("invoiceAmount","rd_invamt"); set("invoicePaidDate","rd_invpaid");
+  set("outcome","rd_outcome"); set("outcomeNotes","rd_onotes"); set("notes","rd_notes"); set("tracking","rd_track");
+  if(r.type!=="rider"){ const s=v("rd_stage"); if(s) r.stage=s; }
+  if(r.type==="rider"){
+    const R=r.rider; const g=(k,id)=>{ const x=v(id); if(x!==undefined) R[k]=x.trim(); };
+    g("name","rd_rname"); g("email","rd_remail"); g("phone","rd_rphone"); g("instagram","rd_rinsta");
+    const A=R.addr; const a=(k,id)=>{ const x=v(id); if(x!==undefined) A[k]=x.trim(); };
+    a("line1","rd_a1"); a("line2","rd_a2"); a("city","rd_acity"); a("postal_code","rd_apc"); a("country","rd_acountry");
+    A.country=(A.country||"GB").toUpperCase();
+  }
+  document.querySelectorAll("#rndItems .rnd-item").forEach(row=>{
+    const it=r.items[+row.dataset.i]; if(!it) return;
+    const q=c=>row.querySelector(c);
+    if(q(".ri-name")) it.name=q(".ri-name").value;
+    if(q(".ri-size")) it.size=q(".ri-size").value; else if(q(".ri-size-t")) it.size=q(".ri-size-t").value;
+    if(q(".ri-qty")) it.qty=q(".ri-qty").value;
+    if(q(".ri-cost")) it.unitCost=q(".ri-cost").value;
+    if(q(".ri-end")) it.endUp=q(".ri-end").value;
+  });
+}
+function rndWireEditor(){
+  const r=rndEditing, body=document.getElementById("rndBody");
+  const refreshTotal=()=>{ rndReadForm(); const t=document.getElementById("rd_total"); if(t) t.textContent=gbp0(rndTotal(r)); const s=body.querySelector(".li-sum"); if(s) s.textContent=`${rndQty(r)} pcs${r.type==="rider"?"":" · items "+gbp0(rndItemsCost(r))}`; };
+  body.querySelectorAll("input,select,textarea").forEach(el=>el.addEventListener("input",refreshTotal));
+  body.querySelectorAll(".ri-cat").forEach(sel=>sel.addEventListener("change",()=>{
+    rndReadForm(); const it=r.items[+sel.closest(".rnd-item").dataset.i]; const h=sel.value;
+    it.handle=h; if(h){ const f=CATALOG.flatMap(g=>g.items).find(x=>x[2]===h); it.name=f? f[0] : it.name; if(!sizesFor(h).includes(it.size)) it.size=""; }
+    rndPaintEditor(); }));
+  body.querySelectorAll(".ri-size").forEach(sel=>sel.addEventListener("change",()=>{ rndReadForm(); if(r.type==="rider") rndPaintEditor(); }));
+  body.querySelectorAll(".rnd-item .li-del").forEach(b=>b.addEventListener("click",()=>{ rndReadForm(); r.items.splice(+b.closest(".rnd-item").dataset.i,1); rndPaintEditor(); }));
+  const add=document.getElementById("rndAddItem"); if(add) add.onclick=()=>{ rndReadForm(); r.items.push({name:"",handle:"",size:"",qty:1,unitCost:""}); rndPaintEditor(); };
+  body.querySelectorAll(".ri-tostock").forEach(b=>b.addEventListener("click",()=>rndMoveToStock(+b.closest(".rnd-item").dataset.i)));
+  const dsp=document.getElementById("rd_dispatch"); if(dsp) dsp.onclick=rndDispatch;
+}
+/* Factory sample → Stock, once per item; the cost stays an R&D expense. */
+function rndMoveToStock(i){
+  rndReadForm();
+  const r=rndEditing, it=r.items[i]; if(!it || it.stockedAt || !it.handle || !it.size) return;
+  const row=document.querySelector(`#rndItems .rnd-item[data-i="${i}"]`);
+  const n=Math.max(1, parseInt(row && row.querySelector(".ri-stockqty")? row.querySelector(".ri-stockqty").value : it.qty,10)||1);
+  if(!confirm(`Add ${n} × ${it.name} (${it.size}) to Stock?\n\nThe sample's cost stays an R&D expense.`)) return;
+  stockEnqueue([{handle:it.handle, size:it.size, qty:n}], `R&D sample to stock — ${r.title||it.name}`, "rnd");
+  it.stockedAt=today(); it.stockedQty=n; it.endUp="stock";
+  rndCommit(); rndPaintEditor();
+}
+/* Writes the working copy back (used by Save and by the one-off actions above). */
+function rndCommit(){
+  const r=rndEditing; if(!r) return;
+  const prev=rndList.find(x=>x.id===r.id);
+  const clean=JSON.parse(JSON.stringify(r)); delete clean._new;
+  clean.items=(clean.items||[]).filter(it=>it.handle||String(it.name||"").trim());
+  clean.updated=today();
+  if(clean.type!=="rider"){
+    if(clean.stage==="delivered" && !clean.deliveredDate) clean.deliveredDate=today();
+    if(!plannerData.club[clean.id]) rndSeedChart(clean);
+    else if(prev && prev.stage!==clean.stage) plannerStampStage(clean, prev.stage, clean.stage);
+  }
+  if(prev) rndList=rndList.map(x=>x.id===clean.id? clean : x); else rndList.unshift(clean);
+  rndEditing._new=false;
+  rndSave();
+}
+/* Rider kit comes off Stock once (no cost recorded). Warns, but allows, when
+   Stock is short — Stock clamps at 0. Returns false if Elijah cancels. */
+function rndTakeStock(r){
+  if(r.type!=="rider" || r.stockTakenAt || !r.fromStock) return true;
+  const lines=(r.items||[]).filter(it=>it.handle&&it.size&&(+it.qty||0)>0);
+  if(!lines.length) return true;
+  const low=lines.filter(it=>{ const s=rndStockOf(it.handle,it.size); return s!=null&&s<(+it.qty||0); });
+  if(low.length && !confirm(`${low.map(it=>`${it.name} ${it.size}`).join(", ")} ${low.length===1?"has":"have"} less in Stock than you're giving out.\n\nStock stays at 0 (never negative). Continue?`)) return false;
+  stockEnqueue(lines.map(it=>({handle:it.handle,size:it.size,qty:-(+it.qty)})), `R&D rider kit — ${r.rider&&r.rider.name||r.title||"rider"}`, "rnd");
+  r.stockTakenAt=today();
+  return true;
+}
+function rndSaveEditor(){
+  rndReadForm();
+  if(!rndTakeStock(rndEditing)) return;
+  rndCommit(); rndClose(); renderRnd();
+}
+async function rndDispatch(){
+  rndReadForm();
+  const r=rndEditing, R=r.rider||{};
+  if(!r.items.some(it=>it.handle||it.name)){ alert("Add the kit items first."); return; }
+  if(!rndTakeStock(r)) return;
+  const cur=r; const tr=(document.getElementById("rd_track")||{}).value||cur.tracking||"";
+  if(!confirm(`Mark this kit as posted${tr?` (tracking ${tr})`:""}${R.email?` and email ${R.email}`:""}?`)) return;
+  cur.tracking=tr.trim(); cur.dispatchedAt=new Date().toISOString(); cur.stage="delivered";
+  if(R.email){
+    try{
+      const o={ id:cur.id, ref:"", amount:"0", email:R.email, name:R.name, phone:R.phone, club:"", addr:R.addr||{},
+        items:(cur.items||[]).map(it=>`${it.qty||1}x ${it.name}${it.size?` (${it.size})`:""}`).join(", "), date:today(), service:"standard",
+        lineItems:(cur.items||[]).filter(it=>it.name).map(it=>({ name:it.name, size:it.size||"", qty:+it.qty||1 })) };
+      await wsSendManual("rider-kit", o, cur.tracking||undefined);
+      cur.emailSentAt=new Date().toISOString();
+    }catch(e){ alert("Kit marked as posted, but the email failed: "+e.message); }
+  }
+  rndCommit(); rndPaintEditor(); renderRnd();
+}
+function rndDelete(){
+  const r=rndEditing; if(!r) return;
+  if(r._new){ rndClose(); return; }
+  if(!confirm(`Delete "${r.title||"this R&D order"}"? This cannot be undone.${r.stockTakenAt||r.items.some(i=>i.stockedAt)? "\n\nStock moves already made are NOT reversed." : ""}`)) return;
+  rndList=rndList.filter(x=>x.id!==r.id); rndSave();
+  if(plannerData.club[r.id]){ delete plannerData.club[r.id]; plannerSave(); }
+  rndClose(); renderRnd();
+}
+/* Planner / Today lookup: a pipeline deal or an R&D factory sample, by id. */
+function plDealById(id){
+  const o=orders.find(x=>x.id===id); if(o) return o;
+  const r=rndList.find(x=>x.id===id); return r? Object.assign(Object.create(r), {club:"R&D · "+(r.title||"Sample"), rnd:true}) : null;
+}
+
 function render(){renderKPIs();
   if(view==="today") renderToday();
   else if(view==="overview") renderOverview();
@@ -5640,6 +5951,7 @@ function render(){renderKPIs();
   else if(view==="clubshops") renderClubShops();
   else if(view==="stock") renderStock();
   else if(view==="planner") renderPlanner();
+  else if(view==="rnd") renderRnd();
   else if(view==="analytics") plRenderAnalytics();
   else renderCompleted();
 }
@@ -5660,6 +5972,10 @@ document.getElementById("addBtn").onclick=()=>openModal(null);
 document.getElementById("closeModal").onclick=closeModal;
 document.getElementById("cancelBtn").onclick=closeModal;
 document.getElementById("saveBtn").onclick=saveOrder;
+document.getElementById("rndSaveBtn").onclick=rndSaveEditor;
+document.getElementById("rndCancelBtn").onclick=rndClose;
+document.getElementById("rndCloseX").onclick=rndClose;
+document.getElementById("rndDeleteBtn").onclick=rndDelete;
 document.getElementById("deleteBtn").onclick=deleteOrder;
 // Backdrop clicks no longer close the order editor — use the × button.
 document.getElementById("wsCloseModal").onclick=wsCloseManual;
@@ -5759,12 +6075,13 @@ var PL_TABS = [
     icon:'<path d="M5 7h14l-1.2 12H6.2z"/><path d="M9 7a3 3 0 0 1 6 0"/>' },
   { key:"clubs", label:"Club shops", views:["clubshops"], go:"clubshops",
     icon:'<path d="M4 10l8-5 8 5v9H4z"/><path d="M10 19v-5h4v5"/>' },
-  { key:"more", label:"More", views:["overview","stock","planner","analytics"], go:null,
+  { key:"more", label:"More", views:["overview","stock","planner","rnd","analytics"], go:null,
     icon:'<circle cx="6" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18" cy="12" r="1.6"/>' },
 ];
 var PL_MORE = [
   ["stock","Stock","On-hand by size · quick ± adjust"],
   ["planner","Planner","Gantt — best on a laptop"],
+  ["rnd","R&D","Factory samples · rider kit"],
   ["overview","Analytics","Overview P&L and charts"],
 ];
 
@@ -5957,7 +6274,7 @@ function renderToday(){
     Promise.all([ (!ws.data && !ws.loading)? wsLoad() : null, (!clubShops)? wsLoadClubs() : null ])
       .finally(()=>{ plTodayLoading = false; if(view==="today") renderToday(); });
   }
-  const r = PLToday.todayItems({ orders, feed: ws.data, manual: manualOrders, clubs: clubShops && clubShops.clubs, windows: clubShopData.windows, planner: plannerData, unmatchedInvoices: plHealth && plHealth.unmatchedInvoices }, new Date());
+  const r = PLToday.todayItems({ orders, feed: ws.data, manual: manualOrders, clubs: clubShops && clubShops.clubs, windows: clubShopData.windows, planner: plannerData, rnd: rndList, unmatchedInvoices: plHealth && plHealth.unmatchedInvoices }, new Date());
   const head = `<div class="td-head"><div><div class="proton-eyebrow">${esc(new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"}))}</div>
       <h2 class="td-title">${r.total? esc(r.summary) : "All clear"}</h2></div>
       ${(ws.loading||plTodayLoading)? `<span class="proton-spec">loading orders…</span>` : ws.error? `<span class="proton-spec" title="${esc(ws.error)}">web-shop orders unavailable</span>` : ""}</div>`;
@@ -5977,6 +6294,7 @@ function plTodayGo(type, id){
   else if(type==="retail"){ ws.sub="processing"; setView("webshop"); }
   else if(type==="refund"){ ws.sub="refunded"; setView("webshop"); }
   else if(type==="invoice"){ if(typeof plLinkInvoice==="function") plLinkInvoice(id); }
+  else if(type==="rnd"){ setView("rnd"); rndOpen(id); }
   else if(type==="club"){ setView("clubshops"); try{ csOpenClub(id); cs.sub="processing"; renderClubShops(); }catch(e){} }
   window.scrollTo(0,0);
 }
@@ -5996,6 +6314,10 @@ function plTodayGo(type, id){
   function search(q){
     const out = [];
     q = norm(q).trim(); if(q.length < 2) return out;
+    for(const r of rndList){
+      if(match(q, ["r&d", "rnd", r.title, r.factory, r.invoiceNo, r.tracking, r.notes, r.outcomeNotes, r.rider&&r.rider.name, r.rider&&r.rider.email, r.rider&&r.rider.instagram, ...(r.items||[]).map(i=>i.name)]))
+        out.push({group:"R&D", title:r.title||"Untitled", sub:(r.type==="rider"? "Rider kit"+(r.rider&&r.rider.name?" · "+r.rider.name:"") : "Factory sample"+(r.factory?" · "+r.factory:""))+" · "+rndStageName(r), go:()=>{ setView("rnd"); rndOpen(r.id); }});
+    }
     for(const o of orders){
       if(match(q, [o.club, o.contact, o.email, o.notes, o.factoryOrder, o.tracking, o.next, o.webshopClub, ...(o.items||[]).map(i=>i.name)]))
         out.push({ group:"Deals", title:o.club||"Untitled", sub:`${(stageMap[o.stage]||{}).name||o.stage}${o.contact?" · "+o.contact:""}${(+o.value)?" · £"+(+o.value).toLocaleString():""}`, go:()=>openModal(o.id) });
@@ -6158,7 +6480,7 @@ function plOpenSettings(){
 }
 /* ---------- Backups & restore ---------- */
 var PL_KIND = { session:"End of session", nightly:"Nightly", restore:"Before a restore" };
-var PL_SECTION_NAME = { orders:"Pipeline orders", manual:"Manual web-shop orders", planner:"Planner", clubshops:"Club-shop windows", retailcosts:"Retail costs", analytics:"Analytics inputs", stockAliases:"Stock name matches" };
+var PL_SECTION_NAME = { rnd:"R&D", orders:"Pipeline orders", manual:"Manual web-shop orders", planner:"Planner", clubshops:"Club-shop windows", retailcosts:"Retail costs", analytics:"Analytics inputs", stockAliases:"Stock name matches" };
 function plWhen(iso){ return fmtDateTime(iso); }
 async function plBackups(){
   plSheetId = "backups";
@@ -6200,7 +6522,7 @@ async function plBackupDetail(path, label){
       const dd = await rr.json().catch(()=>({}));
       if(!rr.ok){ alert("Restore failed: "+(dd.error||rr.status)); e.target.disabled=false; e.target.textContent="Restore selected"; return; }
       /* Drop this device's copy of the restored sections and reload from the server. */
-      const KEYS = { orders:"proton_orders_v6", manual:"proton_ws_manual_v1", planner:"proton_planner_v1", clubshops:"proton_clubshops_v1", retailcosts:"proton_retail_costs_v1", analytics:"proton_analytics_v1", stockAliases:"proton_stock_aliases_v1" };
+      const KEYS = { orders:"proton_orders_v6", manual:"proton_ws_manual_v1", planner:"proton_planner_v1", clubshops:"proton_clubshops_v1", retailcosts:"proton_retail_costs_v1", analytics:"proton_analytics_v1", stockAliases:"proton_stock_aliases_v1", rnd:"proton_rnd_v1" };
       try{ const m = JSON.parse(Storage.prototype.getItem.call(localStorage,"pl_sync_meta_v1")||"{}"); dd.restored.forEach(s=>{ delete (m.known||{})[s]; delete (m.server||{})[s]; delete (m.dirty||{})[s]; }); m.server={...m.server}; Storage.prototype.setItem.call(localStorage,"pl_sync_meta_v1",JSON.stringify(m)); }catch(x){}
       location.reload();
     };
@@ -6565,9 +6887,10 @@ document.addEventListener("click", (e)=>{
     planner:'<path d="M4 6.5h9M8 12h12M5 17.5h8"/>',
     webshop:'<path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
     stock:'<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
+    rnd:'<path d="M9.5 4h5M10.5 4v5.2L5.6 17.6A1.6 1.6 0 0 0 7 20h10a1.6 1.6 0 0 0 1.4-2.4L13.5 9.2V4"/><path d="M7.6 14.5h8.8"/>',
     analytics:'<path d="M5 20v-7M10 20V6M15 20v-10M19.5 20v-5"/>'
   };
-  const NAMES = {today:"Today",overview:"Analytics",board:"Pipeline",table:"Pipeline",completed:"Pipeline",clubshops:"Club shops",planner:"Planner",webshop:"Orders",stock:"Stock",analytics:"Analytics"};
+  const NAMES = {today:"Today",overview:"Analytics",board:"Pipeline",table:"Pipeline",completed:"Pipeline",clubshops:"Club shops",planner:"Planner",rnd:"R&D",webshop:"Orders",stock:"Stock",analytics:"Analytics"};
   /* 7 sections (2026-11-27): Table + Completed live under Pipeline, Overview
      under Analytics, each with a switch at the top; the views themselves are
      unchanged so old #view= links still open. */

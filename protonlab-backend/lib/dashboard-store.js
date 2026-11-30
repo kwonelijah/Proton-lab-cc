@@ -26,8 +26,8 @@
 
 import { put, get, list, del, head } from '@vercel/blob';
 
-export const SECTIONS = ['orders', 'manual', 'planner', 'clubshops', 'retailcosts', 'analytics', 'stockAliases'];
-export const RECORD_SECTIONS = ['orders', 'manual'];
+export const SECTIONS = ['orders', 'manual', 'planner', 'clubshops', 'retailcosts', 'analytics', 'stockAliases', 'rnd'];
+export const RECORD_SECTIONS = ['orders', 'manual', 'rnd'];
 export const STATE_PATH = 'dashboard/state.json';
 export const LEGACY_PREFIX = 'dashboard/state/';            // v1 per-section blobs (migrated once)
 export const BACKUP_PREFIX = 'dashboard/backups/';

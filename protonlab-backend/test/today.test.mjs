@@ -174,3 +174,24 @@ test('in production: club orders whose deal is with the factory leave Ready to d
   const keys = r.sections.map((s) => s.key);
   assert.equal(keys.indexOf('production') + 1, keys.indexOf('dispatch'));
 });
+
+test('R&D: factory samples at the factory join In production (tagged, opens R&D); unposted rider kit joins Ready to dispatch', () => {
+  const r = T.todayItems({
+    rnd: [
+      { id: 'rd1', type: 'factory', title: 'Gravelsuit v1', stage: 'production', items: [{ qty: 2 }, { qty: 1 }] },
+      { id: 'rd2', type: 'factory', title: 'Old', stage: 'delivered', items: [] },
+      { id: 'rd3', type: 'rider', title: 'Kit', stage: 'ordered', rider: { name: 'Sam' }, items: [{ qty: 3 }], orderedDate: '2026-11-25' },
+      { id: 'rd4', type: 'rider', stage: 'delivered', dispatchedAt: '2026-11-20', items: [{ qty: 1 }] },
+    ],
+    planner: { club: { rd1: { phases: [{ title: 'Production', start: '2026-11-10', end: '2026-11-30' }] } } },
+  }, NOW);
+  const prod = r.sections.find((s) => s.key === 'production').items;
+  assert.equal(prod.length, 1);
+  assert.equal(prod[0].title, 'R&D · Gravelsuit v1');
+  assert.deepEqual(prod[0].target, { type: 'rnd', id: 'rd1' });
+  assert.equal(prod[0].sub, 'In Production since 10/11/2026 · 16 days · due 30/11/2026 · 3 units');
+  const disp = r.sections.find((s) => s.key === 'dispatch').items;
+  assert.deepEqual(disp.map((x) => [x.title, x.target.type]), [['R&D rider kit · Sam', 'rnd']]);
+  assert.match(disp[0].sub, /^3 pieces to post · since 25\/11\/2026$/);
+  assert.equal(r.counts.dispatch, 1);
+});

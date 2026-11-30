@@ -9,6 +9,7 @@ import { render as renderConfirmation } from '../emails/order-confirmation.js';
 import { render as renderProduction } from '../emails/order-production.js';
 import { render as renderDispatched } from '../emails/order-dispatched.js';
 import { render as renderSampleDispatched } from '../emails/sample-dispatched.js';
+import { render as renderRiderKit } from '../emails/rider-kit-dispatched.js';
 import { render as renderDelivered } from '../emails/order-delivered.js';
 import { render as renderReviewRequest } from '../emails/review-request.js';
 import { render as renderWelcome } from '../emails/welcome.js';
@@ -91,6 +92,11 @@ export async function sendOrderDispatched(order, dispatch = {}) {
 // dispatch: { trackingNumber?, trackingUrl? }
 export async function sendSampleDispatched(order, dispatch = {}) {
   return sendToCustomer(order, renderSampleDispatched(order, dispatch));
+}
+
+// R&D rider / ambassador kit — dispatch note only, no follow-ups.
+export async function sendRiderKitDispatched(order, dispatch = {}) {
+  return sendToCustomer(order, renderRiderKit(order, dispatch));
 }
 
 // options.scheduledAt (ISO string) lets the dispatch flow schedule this for a

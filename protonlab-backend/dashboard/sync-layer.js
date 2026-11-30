@@ -26,7 +26,7 @@
   const MAP = {
     proton_orders_v6:"orders", proton_ws_manual_v1:"manual", proton_planner_v1:"planner",
     proton_clubshops_v1:"clubshops", proton_retail_costs_v1:"retailcosts",
-    proton_analytics_v1:"analytics", proton_stock_aliases_v1:"stockAliases",
+    proton_analytics_v1:"analytics", proton_stock_aliases_v1:"stockAliases", proton_rnd_v1:"rnd",
   };
   const KEY_OF = Object.fromEntries(Object.entries(MAP).map(([k,s])=>[s,k]));
   /* Per-device fields that must never sync (they describe this device's

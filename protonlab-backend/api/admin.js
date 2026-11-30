@@ -38,6 +38,7 @@ import {
   sendOrderInProduction,
   sendReviewRequest,
   sendSampleDispatched,
+  sendRiderKitDispatched,
   sendBankTransferReceived,
   sendBankTransferPaid,
 } from '../lib/email.js';
@@ -1065,7 +1066,7 @@ export default async function handler(req, res) {
     // the order record and its state; this endpoint only renders and sends.
     if (req.body?.action === 'send') {
       const { kind, order, tracking: manualTracking } = req.body;
-      if (!['confirmation', 'production', 'dispatch', 'sample', 'bank-received'].includes(kind)) {
+      if (!['confirmation', 'production', 'dispatch', 'sample', 'rider-kit', 'bank-received'].includes(kind)) {
         return res.status(400).json({ error: 'Unknown email kind' });
       }
       // {action:'send', kind:'bank-received', id} — re-send a bank-transfer
@@ -1106,6 +1107,13 @@ export default async function handler(req, res) {
         result = await sendOrderConfirmation(o);
       } else if (kind === 'production') {
         result = await sendOrderInProduction(o);
+      } else if (kind === 'rider-kit') {
+        // R&D rider / ambassador kit: dispatch note only, no thank-you / review.
+        const trackingNumber = (manualTracking || '').trim() || null;
+        const dispatch = trackingNumber
+          ? { trackingNumber, trackingUrl: `https://www.evri.com/track/parcel/${encodeURIComponent(trackingNumber)}` }
+          : {};
+        result = await sendRiderKitDispatched(o, dispatch);
       } else if (kind === 'sample') {
         // Samples flow: a dispatch note only — the template shows no prices,
         // and unlike 'dispatch' no thank-you or review follow-up is scheduled.
