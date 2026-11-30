@@ -425,6 +425,15 @@
       }
     }
   },
+  "ss-gravelsuit": {
+    "productId": "prod_Vixlbzuccdb9Xl",
+    "priceId": "price_1UhVpY3x1N43j1ucVHdGVXni",
+    "name": "SS Gravelsuit",
+    "unitAmount": 16000,
+    "currency": "gbp",
+    "category": "Skinsuits",
+    "collection": "Race"
+  },
   "ls-speedsuit": {
     "productId": "prod_UNYWjdW4FC44YB",
     "priceId": "price_1U31Hv3x1N43j1ucLziXEp8n",

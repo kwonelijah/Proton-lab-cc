@@ -1044,4 +1044,24 @@ export const products: Product[] = [
     priceRange: { minVariantPrice: { amount: '175.00', currencyCode: 'GBP' } },
     ...col('race', 'Race'), tags: ['skinsuit', 'race', 'aero', 'champion', 'moq-10'], availableForSale: true,
   },
+  {
+    id: 'prod_042', handle: 'ss-gravelsuit', title: 'SS Gravelsuit',
+    description: 'A one-piece race fit for gravel. The Gravelsuit keeps the clean, close fit of our skinsuits and adds hard-wearing fabric for rough roads and long days in the saddle — made for gravel races where every minute off the bike counts.',
+    bullets: [
+      'Race-fit one-piece built for gravel racing',
+      'Hard-wearing fabric for rough roads and long days',
+      'Elastic Interface® chamois',
+      'Rear pockets for food and spares',
+      'Designed and developed by riders',
+    ],
+    seo: {
+      title: 'Gravel Skinsuit | Gravel Race Suit | Proton Lab',
+      description: 'A one-piece race fit for gravel, with hard-wearing fabric and an Elastic Interface® chamois. The Proton Lab Gravelsuit is made for long gravel race days.',
+      keywords: 'gravel skinsuit, gravel race suit, gravelsuit, custom gravel kit, gravel racing skinsuit UK',
+    },
+    featuredImage: img('ss-gravelsuit'), images: { nodes: [img('ss-gravelsuit')] },
+    variants: garmentSizes('042', '160.00'),
+    priceRange: { minVariantPrice: { amount: '160.00', currencyCode: 'GBP' } },
+    ...col('race', 'Race'), tags: ['skinsuit', 'race', 'gravel'], availableForSale: true,
+  },
 ]
