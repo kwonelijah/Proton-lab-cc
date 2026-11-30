@@ -817,8 +817,13 @@
   /* Colour where it carries meaning (2026-11-28): Apple system colours, tuned
      for light and dark. Red = overdue / late money, amber = due today, and
      one hue per Today section so each list is recognisable at a glance. */
-  :root{--c-red:#D70015;--c-orange:#C93400;--c-amber:#B25000;--c-green:#248A3D;--c-blue:#0040DD;--c-indigo:#3634A3;--c-purple:#8944AB;--c-teal:#0071A4;--c-grey:#6C6C70}
-  @media (prefers-color-scheme: dark){ :root{--c-red:#FF6961;--c-orange:#FF9F0A;--c-amber:#FFD426;--c-green:#30DB5B;--c-blue:#409CFF;--c-indigo:#7D7AFF;--c-purple:#DA8FFF;--c-teal:#70D7FF;--c-grey:#AEAEB2} }
+  :root{--hl:#C2185B;--hl-soft:rgba(194,24,91,.12);--an-faint:#C9C9C9;--c-red:#D70015;--c-orange:#C93400;--c-amber:#B25000;--c-green:#248A3D;--c-blue:#0040DD;--c-indigo:#3634A3;--c-purple:#8944AB;--c-teal:#0071A4;--c-grey:#6C6C70}
+  @media (prefers-color-scheme: dark){ :root{--hl:#FF5C9E;--hl-soft:rgba(255,92,158,.16);--an-faint:#6A6A66;--c-red:#FF6961;--c-orange:#FF9F0A;--c-amber:#FFD426;--c-green:#30DB5B;--c-blue:#409CFF;--c-indigo:#7D7AFF;--c-purple:#DA8FFF;--c-teal:#70D7FF;--c-grey:#AEAEB2} }
+  /* Highlight (magenta --hl): focus, current place, selected option. Used sparingly so it stays a signal. */
+  :focus-visible{outline-color:var(--hl)!important}
+  .pl-side .seg button.active{box-shadow:inset 3px 0 0 var(--hl)}
+  .seg:not(.pl-side .seg) button.active{box-shadow:inset 0 -2px 0 var(--hl),0 1px 2px rgba(0,0,0,.14)}
+  .pl-tabs button.active{color:var(--hl)!important}
   /* Coloured bars carry white text in light mode; the dark-mode hues are
      light, so their labels switch to near-black for contrast. */
   @media (prefers-color-scheme: dark){ .pl-bar{color:#111} .pl-bar .bt[contenteditable="true"]{border-bottom-color:#111} }
@@ -5507,7 +5512,8 @@ const AN_GRAINS = [["auto","Auto"],["day","Daily"],["week","Weekly"],["month","M
 /* Fixed categorical order (never cycled): retail · club · wholesale · unattributed.
    Monochrome brand — identity is carried by lightness, a legend and direct
    labels; validated with the dataviz script (CVD ΔE ≥ 18 on every adjacent pair). */
-const AN_SERIES = { retail:"#2E5BFF", club:"#0A0A0A", wholesale:"#8A8A8A", unattributed:"#C9C9C9" };
+/* Chart series read the light/dark tokens at draw time; club + highlight = --hl (magenta, 2026-11-30). */
+const AN_SERIES = { retail:"#2E5BFF", get club(){ return plCss("--hl","#C2185B"); }, get highlight(){ return plCss("--hl","#C2185B"); }, wholesale:"#8A8A8A", get unattributed(){ return plCss("--an-faint","#C9C9C9"); } };
 /* Status colours read from the light/dark tokens at draw time (2026-11-28). */
 const plCss = (n, fb)=>{ try{ return getComputedStyle(document.documentElement).getPropertyValue(n).trim() || fb; }catch(e){ return fb; } };
 const AN_STATUS = { get ok(){ return plCss("--c-green","#248A3D"); }, get amber(){ return plCss("--c-amber","#B25000"); }, get red(){ return plCss("--c-red","#D70015"); } };

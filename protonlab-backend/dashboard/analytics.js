@@ -1111,9 +1111,12 @@ function anPlannedHTML(){ return `<div class="proton-eyebrow" style="margin:26px
 /* ---- SVG chart helpers (dataviz method: thin marks, 2px surface gaps, hairline
         recessive grid, legend for ≥2 series, selective direct labels, crosshair
         tooltip listing every series, table twin on every card) ---- */
-const AN_INK = { strong:"#0A0A0A", body:"#1A1A1A", muted:"#6E6E6E", grid:"#ECEBE5", axis:"#C9C9C9", surface:"#FFFFFF" };
+/* Chart ink follows the light/dark theme (dark mode used to get light-mode gridlines + near-black bars). */
+const AN_INK = { get strong(){ return plCss("--text-strong","#0A0A0A"); }, get body(){ return plCss("--text-body","#1A1A1A"); }, get muted(){ return plCss("--text-muted","#6E6E6E"); }, get grid(){ return plCss("--line-hairline","#ECEBE5"); }, get axis(){ return plCss("--line-control","#C9C9C9"); }, get surface(){ return plCss("--surface-raised","#FFFFFF"); } };
 const AN_W = 600;   /* viewBox width; cards scale it to their own width */
 function anNiceMax(v){ if(!(v>0)) return 1; const p=Math.pow(10, Math.floor(Math.log10(v))); const n=v/p; const m= n<=1?1 : n<=2?2 : n<=2.5?2.5 : n<=5?5 : 10; return m*p; }
+/* Count axes (orders, units): whole-number steps only, so the axis never reads 0, 1, 1, 2, 2. */
+function anIntTicks(max, n){ n=n||4; const m=Math.max(1,Math.ceil(max)); const step=Math.max(1,Math.ceil(m/n)); const top=step*Math.ceil(m/step); const out=[]; for(let v=0; v<=top; v+=step) out.push(v); return out; }
 function anTicks(max, n){ n=n||4; const top=anNiceMax(max); const out=[]; for(let i=0;i<=n;i++) out.push(+(top*i/n).toFixed(6)); return out; }
 function anCompact(v){ v=+v||0; const a=Math.abs(v); const s= a>=1e6? (v/1e6).toFixed(1).replace(/\.0$/,"")+"M" : a>=1e3? (v/1e3).toFixed(a>=1e4?0:1).replace(/\.0$/,"")+"K" : String(Math.round(v)); return s; }
 function anMoneyCompact(v){ return (v<0?"−":"")+"£"+anCompact(Math.abs(v)); }
@@ -1143,7 +1146,7 @@ function anLegend(series){ return `<div class="an-legend">${series.map(s=>`<span
 /* vertical frame: y axis ticks + gridlines, x labels; returns scales */
 function anFrame(opts){
   const W=AN_W, H=opts.height||220, padL=opts.padL??44, padR=opts.padR??12, padT=opts.padT??10, padB=opts.padB??26;
-  const min=Math.min(0, opts.min||0), max=opts.max; const ticks=anTicks(max, opts.tickCount||4);
+  const min=Math.min(0, opts.min||0), max=opts.max; const ticks= opts.integer? anIntTicks(max, opts.tickCount||4) : anTicks(max, opts.tickCount||4);
   const top=ticks[ticks.length-1]||1, bottom= min<0? -anNiceMax(-min) : 0;
   const plotH=H-padT-padB, plotW=W-padL-padR;
   const y=(v)=> padT + (top - v)/(top-bottom) * plotH;
@@ -1161,7 +1164,7 @@ function anColumns(host, data, opts){
   const keys=opts.series.map(s=>s.key), n=data.keys.length;
   const pos=data.keys.map((k,i)=>keys.reduce((s,kk)=>s+Math.max(0,+data.series[kk][i]||0),0));
   const neg=data.keys.map((k,i)=>keys.reduce((s,kk)=>s+Math.min(0,+data.series[kk][i]||0),0));
-  const f=anFrame({ height:opts.height||220, max:Math.max(...pos,0), min:Math.min(...neg,0), n, labels:data.labels, fmt:opts.fmt, padL:opts.padL });
+  const f=anFrame({ height:opts.height||220, max:Math.max(...pos,0), min:Math.min(...neg,0), n, labels:data.labels, fmt:opts.fmt, padL:opts.padL, integer:opts.integer });
   const bw=Math.min(24, Math.max(3, f.band*0.6)), gap=2;
   let bars="";
   data.keys.forEach((k,i)=>{
@@ -1245,7 +1248,7 @@ function anMeters(host, rows, opts){
   const SERIES=[{key:"retail",label:"Retail",color:AN_SERIES.retail},{key:"club",label:"Club shop",color:AN_SERIES.club},{key:"wholesale",label:"Wholesale",color:AN_SERIES.wholesale},{key:"unattributed",label:"Unattributed",color:AN_SERIES.unattributed}];
   card("A1").draw=(d, c, host)=>{ const live=SERIES.filter(s=>d.totals[s.key]!==0 || s.key==="retail"); anColumns(host, d, { series:live, fmt:money, fmtTip:moneyFull, aria:"Revenue by channel", tipExtra:(i)=>[{ color:"transparent", label:"total", value:moneyFull(d.rows[i].total) }] }); };
   card("A2").draw=(d, c, host)=>{ host.innerHTML=`<div class="an-panel"></div><div class="an-panel"></div>`; const [p1,p2]=host.querySelectorAll(".an-panel");
-    anColumns(p1, { keys:d.keys, labels:d.labels, series:{ orders:d.orders } }, { series:[{key:"orders",label:"Orders",color:AN_INK.body}], height:150, fmt:(v)=>anCompact(v), subtitle:"Orders", aria:"Orders per period", labelTop:true });
+    anColumns(p1, { keys:d.keys, labels:d.labels, series:{ orders:d.orders } }, { series:[{key:"orders",label:"Orders",color:AN_SERIES.highlight}], integer:true, height:150, fmt:(v)=>anCompact(v), subtitle:"Orders", aria:"Orders per period", labelTop:true });
     anColumns(p2, { keys:d.keys, labels:d.labels, series:{ revenue:d.revenue } }, { series:[{key:"revenue",label:"Revenue",color:AN_SERIES.retail}], height:150, fmt:money, fmtTip:moneyFull, subtitle:"Revenue, net of refunds", aria:"Revenue per period" }); };
   card("A3").draw=(d, c, host)=>{ anLines(host, { keys:d.keys, labels:d.labels, series:{ aov:d.aov, rolling:d.rolling } }, { series:[{key:"aov",label:"AOV per period",color:AN_SERIES.retail},{key:"rolling",label:"30-day rolling mean",color:AN_SERIES.wholesale,endLabel:false}], refs:[{ value:d.baseline, label:"baseline "+C.fmtGBP(d.baseline) }], fmt:money, fmtTip:moneyFull, endLabels:true, aria:"Average order value trend" }); };
   card("A6").draw=(d, c, host)=>{ const series={ cumulative:d.cumulative }; const s=[{key:"cumulative",label:"Cumulative revenue",color:AN_SERIES.retail,area:true}];
@@ -1262,7 +1265,7 @@ function anMeters(host, rows, opts){
   const C=AnalyticsCore, card=(id)=>AN_CARDS.find(c=>c.id===id);
   const money=(v)=>anMoneyCompact(v), moneyFull=(v)=>C.fmtGBP(v), count=(v)=>String(Math.round(+v||0));
   const ATTR_COLOR={ facebook:AN_SERIES.retail, instagram:AN_SERIES.retail, fb:AN_SERIES.retail, ig:AN_SERIES.retail, meta:AN_SERIES.retail, direct:AN_SERIES.club, "meta-click":AN_SERIES.wholesale, unattributed:AN_SERIES.unattributed, other:AN_SERIES.wholesale };
-  card("C15").draw=(d, c, host)=>{ anColumns(host, { keys:d.keys, labels:d.labels, series:{ new:d.new, returning:d.returning, unknown:d.unknown } }, { series:[{key:"new",label:"New",color:AN_SERIES.retail},{key:"returning",label:"Returning",color:AN_SERIES.club},{key:"unknown",label:"No customer key",color:AN_SERIES.unattributed}].filter(s=>s.key!=="unknown"||C.sum(d.unknown)>0), fmt:count, aria:"New vs returning customers" }); };
+  card("C15").draw=(d, c, host)=>{ anColumns(host, { keys:d.keys, labels:d.labels, series:{ new:d.new, returning:d.returning, unknown:d.unknown } }, { integer:true, series:[{key:"new",label:"New",color:AN_SERIES.retail},{key:"returning",label:"Returning",color:AN_SERIES.club},{key:"unknown",label:"No customer key",color:AN_SERIES.unattributed}].filter(s=>s.key!=="unknown"||C.sum(d.unknown)>0), fmt:count, aria:"New vs returning customers" }); };
   card("C19").draw=(d, c, host)=>{ host.innerHTML=`<div class="an-panel"></div><div class="an-panel"></div>`; const [p1,p2]=host.querySelectorAll(".an-panel");
     anHBars(p1, d.countries.slice(0,8).map(x=>({ label:x.country, value:x.orders, tip:[{color:"transparent",label:"revenue",value:moneyFull(x.revenue)}] })), { fmt:count, valueLabel:"orders", color:AN_SERIES.club, subtitle:"Orders by country", aria:"Orders by country", padL:110 });
     anHBars(p2, d.ukAreas.slice(0,10).map(x=>({ label:x.area, value:x.orders, tip:[{color:"transparent",label:"revenue",value:moneyFull(x.revenue)}] })), { fmt:count, valueLabel:"orders", color:AN_SERIES.retail, subtitle:"UK orders by postcode area", aria:"UK orders by postcode area", padL:110 }); };
