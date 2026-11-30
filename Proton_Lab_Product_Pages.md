@@ -309,18 +309,20 @@ Built for the days you're in the breakaway. The Aerosuit is constructed from aer
 ## SS GRAVELSUIT
 
 **DESCRIPTION:**
-A one-piece race fit for gravel. The Gravelsuit keeps the clean, close fit of our skinsuits and adds hard-wearing fabric for rough roads and long days in the saddle — made for gravel races where every minute off the bike counts.
+Our Roadsuit, adapted for long gravel race days. A mesh rear pouch carries a standard hydration reservoir and extra cargo pockets give you room for food and spares, with the race-fit performance you expect from our roadsuits.
 
 **BULLETS:**
-- Race-fit one-piece built for gravel racing
-- Hard-wearing fabric for rough roads and long days
+- Built on the SS Roadsuit, adapted for long gravel race days
+- Mesh rear pouch that carries a standard hydration reservoir
+- Extra cargo pockets for food and spares
+- Highly breathable fabric construction
+- Butterfly zip — opens fully for ease of use on and off the bike
+- Race-fit
 - Elastic Interface® chamois
-- Rear pockets for food and spares
-- Designed and developed by riders
 
 **SEO TITLE:** Gravel Skinsuit | Gravel Race Suit | Proton Lab
-**META DESCRIPTION:** A one-piece race fit for gravel, with hard-wearing fabric and an Elastic Interface® chamois. The Proton Lab Gravelsuit is made for long gravel race days.
-**KEYWORDS:** gravel skinsuit, gravel race suit, gravelsuit, custom gravel kit, gravel racing skinsuit UK
+**META DESCRIPTION:** Our Roadsuit adapted for long gravel race days: a mesh rear pouch for a standard hydration reservoir, extra cargo pockets and the same race fit.
+**KEYWORDS:** gravel skinsuit, gravel race suit, gravelsuit, hydration skinsuit, custom gravel kit, gravel racing skinsuit UK
 
 ---
 
