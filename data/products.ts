@@ -1051,6 +1051,8 @@ export const products: Product[] = [
       'Rear back pouch for a 3L reservoir',
       '3+1 cargo pocket system',
       'The same Elastic Interface® chamois as our Roadsuit',
+      'Highly breathable fabric construction',
+      'Butterfly zip — opens fully for ease of use on and off the bike',
       'Race-fit',
     ],
     seo: {

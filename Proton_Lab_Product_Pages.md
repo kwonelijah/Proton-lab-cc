@@ -315,6 +315,8 @@ Our Roadsuit, adapted for long gravel race days. A mesh rear pouch carries a 3L 
 - Rear back pouch for a 3L reservoir
 - 3+1 cargo pocket system
 - The same Elastic Interface® chamois as our Roadsuit
+- Highly breathable fabric construction
+- Butterfly zip — opens fully for ease of use on and off the bike
 - Race-fit
 
 **SEO TITLE:** Gravel Skinsuit | Gravel Race Suit | Proton Lab
