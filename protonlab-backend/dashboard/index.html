@@ -905,7 +905,8 @@
   body.pl-phone .pl-subnav{width:100%;display:flex} body.pl-phone .pl-subnav button{flex:1;min-height:36px}
   /* The toolbar search filters pipeline deals only — shown on Board / Table /
      Completed, hidden everywhere else (global search covers the rest). */
-  body[data-view]:not([data-view="board"]):not([data-view="table"]):not([data-view="completed"]) .toolbar #search{display:none}
+  body[data-view]:not([data-view="board"]):not([data-view="table"]):not([data-view="completed"]) .toolbar #search,
+  body[data-view]:not([data-view="board"]):not([data-view="table"]):not([data-view="completed"]) .toolbar #invCsvBtn{display:none}
   .ev-unmatched .ev-st,.ev-failed .ev-st{color:var(--signal);font-weight:600} .ev-match .ev-st{font-weight:600} .ev-dispatched td,.ev-no-tracking td{color:var(--text-muted)}
   .pl-inv-filter{width:100%;margin:4px 0 8px}
   .pl-inv-list{display:flex;flex-direction:column;gap:2px;max-height:55vh;overflow:auto}
@@ -952,6 +953,7 @@
   <input type="search" id="search" placeholder="Search club, contact, notes…">
   <div class="spacer"></div>
   <span class="hint">Drag cards between stages · Click to edit</span>
+  <button class="btn small" id="invCsvBtn" type="button" title="Every pipeline order paid by invoice — number, amounts, sent/paid dates, costs and profit">Invoice CSV</button>
 </div>
 
 <div id="streamBadge" class="stream-badge hidden"></div>
@@ -2347,6 +2349,31 @@ function exportCSV(){
   const docsStr=o=>(o.docs||[]).map(d=>`${d.label}: ${d.link}`).join("; ");
   const rows=[cols.join(",")].concat(orders.map(o=>cols.map(c=>c==="items"?esc2(itemsStr(o)):c==="docs"?esc2(docsStr(o)):esc2(o[c])).join(",")));
   download("proton-orders-"+today()+".csv", rows.join("\n"), "text/csv");
+}
+/* Invoice orders CSV (Pipeline toolbar, 2026-11-30): every deal paid by
+   invoice (or carrying an invoice number), newest invoice first — the custom-kit
+   counterpart of the web shop's Retail CSV. Dates stay ISO for spreadsheets. */
+function exportInvoiceCSV(){
+  const list=orders.filter(o=>o.paidVia==="invoice" || o.invoiceNo);
+  if(!list.length){ alert("No invoice orders yet — set Paid via → Bank transfer (invoice) on a deal first."); return; }
+  const when=o=>String(o.invoiceSentDate||o.invoicePaidDate||o.created||"");
+  list.sort((a,b)=>when(b).localeCompare(when(a)));
+  const stageName=k=>(STAGES.find(x=>x.key===k)||{}).name||k||"";
+  const cols=["invoiceNo","club","contact","email","stage","status","invoiceSentDate","invoicePaidDate","invoiceAmount","items","qty","value","shippingCollected","revenue","cost","designFee","postage","totalCost","profit","webshopClub","factoryOrder","created","deliveredDate"];
+  const esc2=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+  const money=v=>(+v||0).toFixed(2);
+  const itemsStr=o=>(o.items||[]).map(i=>`${i.qty}x ${i.name}${i.spec?` (${i.spec})`:""} @${i.price}`).join("; ");
+  const lines=[cols.join(",")].concat(list.map(o=>{
+    const costed=hasCost(o), rev=revenueOf(o);
+    const m={ invoiceNo:o.invoiceNo||"", club:o.club, contact:o.contact, email:o.email, stage:stageName(o.stage),
+      status: invoicePaid(o)? "paid" : invoiceOutstanding(o)? "outstanding" : "no amount",
+      invoiceSentDate:o.invoiceSentDate||"", invoicePaidDate:o.invoicePaidDate||"", invoiceAmount:o.invoiceAmount!==""&&o.invoiceAmount!=null? money(o.invoiceAmount) : "",
+      items:itemsStr(o), qty:o.qty||"", value:o.value!==""&&o.value!=null? money(o.value) : "", shippingCollected:o.shippingCollected? money(o.shippingCollected) : "",
+      revenue:money(rev), cost:costed? money(o.cost) : "", designFee:designFeeOf(o)? money(designFeeOf(o)) : "", postage:postageOf(o)? money(postageOf(o)) : "",
+      totalCost:costed? money(totalCostOf(o)) : "", profit:costed? money(rev-totalCostOf(o)) : "",
+      webshopClub:o.webshopClub||"", factoryOrder:o.factoryOrder||"", created:String(o.created||"").slice(0,10), deliveredDate:o.deliveredDate||"" };
+    return cols.map(c=>esc2(m[c])).join(","); }));
+  download("proton-invoice-orders-"+today()+".csv", lines.join("\n"), "text/csv");
 }
 function download(name,content,type){
   const a=document.createElement("a");
@@ -5617,6 +5644,7 @@ document.getElementById("f_email").addEventListener("input", ()=>shipFieldsToggl
 document.getElementById("f_shipcountry").innerHTML=document.getElementById("w_country").innerHTML;   /* same country list as the manual-order form */
 document.getElementById("exportBtn").onclick=exportJSON;
 document.getElementById("csvBtn").onclick=exportCSV;
+document.getElementById("invCsvBtn").onclick=exportInvoiceCSV;
 document.getElementById("importBtn").onclick=()=>document.getElementById("fileInput").click();
 document.getElementById("fileInput").addEventListener("change",e=>{if(e.target.files[0])importJSON(e.target.files[0]);e.target.value="";});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){ if(prodGateResolve){prodGateDone("cancel");} if(payGateResolve){payGateDone(false);} }}); // modals close only via their × buttons
