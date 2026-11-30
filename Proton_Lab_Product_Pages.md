@@ -309,19 +309,16 @@ Built for the days you're in the breakaway. The Aerosuit is constructed from aer
 ## SS GRAVELSUIT
 
 **DESCRIPTION:**
-Our Roadsuit, adapted for long gravel race days. A mesh rear pouch carries a standard hydration reservoir and extra cargo pockets give you room for food and spares, with the race-fit performance you expect from our roadsuits.
+Our Roadsuit, adapted for long gravel race days. A mesh rear pouch carries a 3L hydration reservoir and a 3+1 cargo pocket system gives you room for food and spares, with the race-fit performance you expect from our roadsuits.
 
 **BULLETS:**
-- Built on the SS Roadsuit, adapted for long gravel race days
-- Mesh rear pouch that carries a standard hydration reservoir
-- Extra cargo pockets for food and spares
-- Highly breathable fabric construction
-- Butterfly zip — opens fully for ease of use on and off the bike
+- Rear back pouch for a 3L reservoir
+- 3+1 cargo pocket system
+- The same Elastic Interface® chamois as our Roadsuit
 - Race-fit
-- Elastic Interface® chamois
 
 **SEO TITLE:** Gravel Skinsuit | Gravel Race Suit | Proton Lab
-**META DESCRIPTION:** Our Roadsuit adapted for long gravel race days: a mesh rear pouch for a standard hydration reservoir, extra cargo pockets and the same race fit.
+**META DESCRIPTION:** Our Roadsuit adapted for long gravel race days: a rear pouch for a 3L reservoir, a 3+1 cargo pocket system and the same race fit.
 **KEYWORDS:** gravel skinsuit, gravel race suit, gravelsuit, hydration skinsuit, custom gravel kit, gravel racing skinsuit UK
 
 ---
