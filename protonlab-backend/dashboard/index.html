@@ -264,6 +264,7 @@
   .li-row .li-del,.doc-row .doc-del{background:transparent;border:1px solid transparent;color:var(--text-muted);cursor:pointer;font-size:18px;line-height:1;padding:2px 7px;border-radius:var(--r-xs)}
   .li-row .li-del:hover,.doc-row .doc-del:hover{color:var(--text-strong);background:var(--surface-muted)}
   .li-row .li-sz.on{border-color:var(--hl);color:var(--text-strong)}
+  .f-sect.f-sect-act{display:flex;flex-direction:row!important;align-items:center;justify-content:space-between;gap:12px}
   .li-row input.li-qty[readonly]{color:var(--text-muted);background:transparent}
   .li-sizes{flex:1 1 100%;min-width:0;max-width:100%;overflow-x:auto;padding:4px 0 2px;display:flex;align-items:flex-end;gap:12px}
   .li-sizes table{border-collapse:collapse;width:auto;flex:0 0 auto}
@@ -1001,7 +1002,7 @@
         <input id="f_wsclub" list="wsClubNames" placeholder="e.g. Edinburgh Bike Fitting Club"></div>
       <div class="field full hidden" id="wsAccess"><label>Web shop access — <span id="wsAccessClub"></span></label>
         <div class="li-wrap" id="wsAccessBody"></div></div>
-      <h4 class="f-sect">Items</h4>
+      <h4 class="f-sect f-sect-act">Items <button type="button" class="btn small" id="liSizesCsvBtn" title="Download this order's size sheet — one row per product and size, same format as the club pages">Sizes CSV</button></h4>
       <div class="field full"><label>Items ordered <span class="hint">— priced from the catalogue; qty & value below auto-fill (editable)</span></label>
         <div class="li-wrap" id="lineItems"></div></div>
       <div class="field"><label>Quantity (units) <span class="hint">auto</span></label><input id="f_qty" type="number" min="0" placeholder="0"></div>
@@ -2115,6 +2116,17 @@ function productOptions(sel){
    Once any size is entered the item's qty is their total. */
 const HANDLE_BY_NAME = Object.fromEntries(CATALOG.flatMap(g=>g.items).map(([n,,h])=>[n,h]));
 function liSizeTotal(it){ return it&&it.sizes? Object.values(it.sizes).reduce((t,c)=>t+(c.men||0)+(c.women||0)+(c.unisex||0),0) : 0; }
+/* "5x S, 4x M" / "3 × XL" in the item note → unisex counts (first open of the grid). */
+function liParseNoteSizes(note){
+  const out={}; let n=0; const re=/(\d+)\s*[x×]\s*(XXXL|3XL|XXL|2XL|XXS|2XS|XS|XL|S|M|L)(?![A-Za-z])/gi; let m;
+  while((m=re.exec(String(note||"")))){ let k=m[2].toUpperCase(); k=k==="XXL"?"2XL":k==="XXS"?"2XS":k==="XXXL"?"3XL":k; (out[k]=out[k]||{men:0,women:0,unisex:0}).unisex+=+m[1]; n++; }
+  return n? out : null;
+}
+/* What's left of the note once size counts are taken out — omitted when it only repeats the product name. */
+function liNoteExtra(it){
+  const left=String(it.spec||"").replace(/(\d+)\s*[x×]\s*(XXXL|3XL|XXL|2XL|XXS|2XS|XS|XL|S|M|L)(?![A-Za-z])/gi,"").replace(/^[\s,;\-–—]+|[\s,;\-–—]+$/g,"").replace(/\s*[,;]\s*[,;\s]*/g,", ").trim();
+  return !left || String(it.name).toLowerCase().includes(left.toLowerCase())? "" : left;
+}
 function liCleanSizes(sz){ const out={}; for(const [k,c] of Object.entries(sz||{})){ const v={men:c.men||0,women:c.women||0,unisex:c.unisex||0}; if(v.men||v.women||v.unisex) out[k]=v; } return out; }
 function liSizesGridHTML(it,i){
   const base=sizesFor(HANDLE_BY_NAME[it.name]||""), extra=Object.keys(it.sizes||{}).filter(k=>!base.includes(k));
@@ -2122,11 +2134,11 @@ function liSizesGridHTML(it,i){
   const cell=(k,g)=>{ const v=(it.sizes&&it.sizes[k]&&it.sizes[k][g])||""; return `<td><input type="number" min="0" step="1" inputmode="numeric" data-size="${esc(k)}" data-g="${g}" value="${v}" aria-label="${esc(k)} ${g}"></td>`; };
   return `<div class="li-sizes" data-i="${i}"><table><thead><tr><th></th>${keys.map(k=>`<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>
     ${[["men","Men's"],["women","Women's"],["unisex","Unisex"]].map(([g,l])=>`<tr><th scope="row">${l}</th>${keys.map(k=>cell(k,g)).join("")}</tr>`).join("")}
-  </tbody></table><span class="proton-spec li-sz-total" style="text-transform:none">${t? t+" sized" : ""}</span></div>`;
+  </tbody></table><span class="proton-spec li-sz-total" style="text-transform:none">${t? t+" sized" : ""}</span>${it.fromNote?`<span class="proton-spec" style="text-transform:none">Filled from the note as Unisex — move counts to Men's / Women's if needed.</span>`:""}</div>`;
 }
 function liExportSizes(){
   const items=editItems.filter(x=>!x.synced&&x.name).map(x=>{
-    const name=x.name+(x.spec&&x.spec.trim()? ` (${x.spec.trim()})` : ""), sz=liCleanSizes(x.sizes), sizes={};
+    const name=x.name+(liNoteExtra(x)? ` (${liNoteExtra(x)})` : ""), sz=liCleanSizes(x.sizes), sizes={};
     for(const [k,c] of Object.entries(sz)) sizes[k]={...c,total:c.men+c.women+c.unisex};
     const q=liSizeTotal(x) || (+x.qty||0);
     if(!Object.keys(sizes).length) sizes["Not sized"]={men:0,women:0,unisex:0,total:q};
@@ -2161,7 +2173,6 @@ function renderItems(){
   wrap.innerHTML = rows + `
     <div class="li-foot">
       <button type="button" class="btn small" id="addItemBtn">Add item</button>
-      <button type="button" class="btn small" id="liSizesCsvBtn"${editItems.some(x=>!x.synced&&x.name)?"":" disabled"} title="Download this order's size sheet — one row per product and size, same format as the club pages">Sizes CSV</button>
       <button type="button" class="btn small${editDiscount!==null?" on":""}" id="discBtn" title="Order-level discount — enter 10% or 50 (£ off the total)">% Discount</button>
       ${editDiscount!==null?`<input class="li-disc" id="discInput" value="${esc(editDiscount||"")}" placeholder="10% or £50">`:""}
       <span class="li-sum" id="liSum">${liSumHtml()}</span>
@@ -2182,7 +2193,7 @@ function wireItems(){
     row.querySelector(".li-price").addEventListener("input",e=>{editItems[i].price=e.target.value;recalcRow(i,row);});
     row.querySelector(".li-spec").addEventListener("input",e=>{editItems[i].spec=e.target.value;});
     row.querySelector(".li-del").addEventListener("click",()=>{editItems.splice(i,1);editSizesOpen={};renderItems();applyItemTotals();});
-    row.querySelector(".li-sz").addEventListener("click",()=>{ editSizesOpen[i]= liSizeTotal(editItems[i])>0 || !editSizesOpen[i]; renderItems(); const f=wrap.querySelector(`.li-sizes[data-i="${i}"] input`); if(f) f.focus(); });
+    row.querySelector(".li-sz").addEventListener("click",()=>{ const it0=editItems[i]; if(!liSizeTotal(it0) && !editSizesOpen[i]){ const p=liParseNoteSizes(it0.spec); if(p){ it0.sizes=p; it0.qty=liSizeTotal(it0); it0.fromNote=true; applyItemTotals(); } } editSizesOpen[i]= liSizeTotal(editItems[i])>0 || !editSizesOpen[i]; renderItems(); const f=wrap.querySelector(`.li-sizes[data-i="${i}"] input`); if(f) f.focus(); });
     row.querySelectorAll(".li-sizes input").forEach(inp=>inp.addEventListener("input",()=>{
       const it=editItems[i]; it.sizes=it.sizes||{}; const c=it.sizes[inp.dataset.size]||(it.sizes[inp.dataset.size]={men:0,women:0,unisex:0});
       c[inp.dataset.g]=Math.max(0,parseInt(inp.value,10)||0);
@@ -2193,7 +2204,7 @@ function wireItems(){
       recalcRow(i,row);
     }));
   });
-  const szb=document.getElementById("liSizesCsvBtn"); if(szb) szb.addEventListener("click",liExportSizes);
+  const szb=document.getElementById("liSizesCsvBtn"); if(szb){ szb.onclick=liExportSizes; szb.disabled=!editItems.some(x=>!x.synced&&x.name); }
   const add=document.getElementById("addItemBtn");
   if(add) add.addEventListener("click",()=>{
     const first=CATALOG[0].items[0];
