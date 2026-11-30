@@ -263,6 +263,17 @@
   .li-row .li-total{margin-left:auto;font-family:var(--font-mono);font-weight:500;white-space:nowrap;min-width:62px;text-align:right;color:var(--text-strong)}
   .li-row .li-del,.doc-row .doc-del{background:transparent;border:1px solid transparent;color:var(--text-muted);cursor:pointer;font-size:18px;line-height:1;padding:2px 7px;border-radius:var(--r-xs)}
   .li-row .li-del:hover,.doc-row .doc-del:hover{color:var(--text-strong);background:var(--surface-muted)}
+  .li-row .li-sz.on{border-color:var(--hl);color:var(--text-strong)}
+  .li-row input.li-qty[readonly]{color:var(--text-muted);background:transparent}
+  .li-sizes{flex:1 1 100%;min-width:0;max-width:100%;overflow-x:auto;padding:4px 0 2px;display:flex;align-items:flex-end;gap:12px}
+  .li-sizes table{border-collapse:collapse;width:auto;flex:0 0 auto}
+  body.pl-phone .li-sizes{flex-direction:column;align-items:flex-start;gap:4px}
+  body.pl-phone .li-row{min-width:0;max-width:100%}
+  .modal .f-sect,.modal .field,#lineItems{min-width:0;max-width:100%}
+  .li-sizes th,.li-sizes td{padding:2px 3px;border:0;font-size:12px;font-weight:600;color:var(--text-muted);text-align:center;white-space:nowrap}
+  .li-sizes th[scope=row]{text-align:left;padding-right:10px;font-weight:500}
+  .li-sizes input{width:46px;text-align:center;padding:5px 2px!important}
+  body.pl-phone .li-sizes input{width:40px;min-height:40px}
   .li-empty{color:var(--text-muted);font-family:var(--font-mono);font-size:11px;letter-spacing:var(--tracking-mono);text-transform:none;padding:6px 2px}
   .li-foot{display:flex;align-items:center;gap:10px;margin-top:2px;flex-wrap:wrap}
   .li-foot .li-sum{margin-left:auto;font-family:var(--font-mono);font-weight:500;letter-spacing:var(--tracking-mono);color:var(--text-strong)}
@@ -1353,6 +1364,7 @@ function streamOf(o){
 let orders = load();
 let editingId = null;
 let editItems = [];   // working copy of line items for the open modal
+let editSizesOpen = {};   // item index → size grid expanded
 let editDiscount = null;   // order-level discount ("10%" or "50.00"); null = none
 let editDiscountSynced = false;   // true while the discount mirrors the club window's Stripe discounts
 let editShippingCollected = null; // shipping the club's members paid at checkout (synced), £
@@ -2098,6 +2110,32 @@ function productOptions(sel){
     g.items.map(([n,p])=>`<option value="${esc(n)}"${n===sel?" selected":""}>${esc(n)} — £${p}</option>`).join("")
     +`</optgroup>`).join("");
 }
+/* Size breakdown on manual (invoice) pipeline items — 2026-11-30. Same sizes,
+   genders and CSV as the club pages: item.sizes = {"M":{men,women,unisex}}.
+   Once any size is entered the item's qty is their total. */
+const HANDLE_BY_NAME = Object.fromEntries(CATALOG.flatMap(g=>g.items).map(([n,,h])=>[n,h]));
+function liSizeTotal(it){ return it&&it.sizes? Object.values(it.sizes).reduce((t,c)=>t+(c.men||0)+(c.women||0)+(c.unisex||0),0) : 0; }
+function liCleanSizes(sz){ const out={}; for(const [k,c] of Object.entries(sz||{})){ const v={men:c.men||0,women:c.women||0,unisex:c.unisex||0}; if(v.men||v.women||v.unisex) out[k]=v; } return out; }
+function liSizesGridHTML(it,i){
+  const base=sizesFor(HANDLE_BY_NAME[it.name]||""), extra=Object.keys(it.sizes||{}).filter(k=>!base.includes(k));
+  const keys=base.concat(extra), t=liSizeTotal(it);
+  const cell=(k,g)=>{ const v=(it.sizes&&it.sizes[k]&&it.sizes[k][g])||""; return `<td><input type="number" min="0" step="1" inputmode="numeric" data-size="${esc(k)}" data-g="${g}" value="${v}" aria-label="${esc(k)} ${g}"></td>`; };
+  return `<div class="li-sizes" data-i="${i}"><table><thead><tr><th></th>${keys.map(k=>`<th>${esc(k)}</th>`).join("")}</tr></thead><tbody>
+    ${[["men","Men's"],["women","Women's"],["unisex","Unisex"]].map(([g,l])=>`<tr><th scope="row">${l}</th>${keys.map(k=>cell(k,g)).join("")}</tr>`).join("")}
+  </tbody></table><span class="proton-spec li-sz-total" style="text-transform:none">${t? t+" sized" : ""}</span></div>`;
+}
+function liExportSizes(){
+  const items=editItems.filter(x=>!x.synced&&x.name).map(x=>{
+    const name=x.name+(x.spec&&x.spec.trim()? ` (${x.spec.trim()})` : ""), sz=liCleanSizes(x.sizes), sizes={};
+    for(const [k,c] of Object.entries(sz)) sizes[k]={...c,total:c.men+c.women+c.unisex};
+    const q=liSizeTotal(x) || (+x.qty||0);
+    if(!Object.keys(sizes).length) sizes["Not sized"]={men:0,women:0,unisex:0,total:q};
+    return {name, qty:q, sizes};
+  });
+  const club=(document.getElementById("f_club")||{}).value||"order";
+  const slug=String(club).trim().toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"order";
+  download(`sizes-${slug}-${today()}.csv`, csSizesCSV({items}), "text/csv");
+}
 function renderItems(){
   const wrap=document.getElementById("lineItems");
   let rows = editItems.map((it,i)=> it.synced? `
@@ -2111,16 +2149,19 @@ function renderItems(){
     </div>` : `
     <div class="li-row" data-i="${i}">
       <select class="li-name">${productOptions(it.name)}</select>
-      <input class="li-qty" type="number" min="0" step="1" value="${it.qty??""}" placeholder="qty">
+      <input class="li-qty" type="number" min="0" step="1" value="${it.qty??""}" placeholder="qty"${liSizeTotal(it)>0?' readonly title="Set by the sizes below — edit the size counts"':""}>
       <input class="li-price" type="number" min="0" step="0.01" value="${it.price??""}" placeholder="£">
       <input class="li-spec" value="${esc(it.spec||"")}" placeholder="customisation (colour, fabric…)">
       <span class="li-total">£${lineTotal(it).toLocaleString()}</span>
+      <button class="btn small li-sz${liSizeTotal(it)>0?" on":""}" type="button" title="Size breakdown for this item (Men's / Women's / Unisex)">Sizes${liSizeTotal(it)>0?" · "+liSizeTotal(it):""}</button>
       <button class="li-del" type="button" title="Remove item">×</button>
+      ${(editSizesOpen[i]||liSizeTotal(it)>0)? liSizesGridHTML(it,i) : ""}
     </div>`).join("");
   if(!editItems.length) rows=`<div class="li-empty">No items yet — add the kit pieces for this order.</div>`;
   wrap.innerHTML = rows + `
     <div class="li-foot">
       <button type="button" class="btn small" id="addItemBtn">Add item</button>
+      <button type="button" class="btn small" id="liSizesCsvBtn"${editItems.some(x=>!x.synced&&x.name)?"":" disabled"} title="Download this order's size sheet — one row per product and size, same format as the club pages">Sizes CSV</button>
       <button type="button" class="btn small${editDiscount!==null?" on":""}" id="discBtn" title="Order-level discount — enter 10% or 50 (£ off the total)">% Discount</button>
       ${editDiscount!==null?`<input class="li-disc" id="discInput" value="${esc(editDiscount||"")}" placeholder="10% or £50">`:""}
       <span class="li-sum" id="liSum">${liSumHtml()}</span>
@@ -2140,8 +2181,19 @@ function wireItems(){
     row.querySelector(".li-qty").addEventListener("input",e=>{editItems[i].qty=e.target.value;recalcRow(i,row);});
     row.querySelector(".li-price").addEventListener("input",e=>{editItems[i].price=e.target.value;recalcRow(i,row);});
     row.querySelector(".li-spec").addEventListener("input",e=>{editItems[i].spec=e.target.value;});
-    row.querySelector(".li-del").addEventListener("click",()=>{editItems.splice(i,1);renderItems();applyItemTotals();});
+    row.querySelector(".li-del").addEventListener("click",()=>{editItems.splice(i,1);editSizesOpen={};renderItems();applyItemTotals();});
+    row.querySelector(".li-sz").addEventListener("click",()=>{ editSizesOpen[i]= liSizeTotal(editItems[i])>0 || !editSizesOpen[i]; renderItems(); const f=wrap.querySelector(`.li-sizes[data-i="${i}"] input`); if(f) f.focus(); });
+    row.querySelectorAll(".li-sizes input").forEach(inp=>inp.addEventListener("input",()=>{
+      const it=editItems[i]; it.sizes=it.sizes||{}; const c=it.sizes[inp.dataset.size]||(it.sizes[inp.dataset.size]={men:0,women:0,unisex:0});
+      c[inp.dataset.g]=Math.max(0,parseInt(inp.value,10)||0);
+      const t=liSizeTotal(it); if(t>0) it.qty=t;
+      const q=row.querySelector(".li-qty"); q.value=it.qty??""; q.readOnly=t>0;
+      const b=row.querySelector(".li-sz"); b.textContent="Sizes"+(t>0?" · "+t:""); b.classList.toggle("on",t>0);
+      const tt=row.querySelector(".li-sz-total"); if(tt) tt.textContent=t? t+" sized" : "";
+      recalcRow(i,row);
+    }));
   });
+  const szb=document.getElementById("liSizesCsvBtn"); if(szb) szb.addEventListener("click",liExportSizes);
   const add=document.getElementById("addItemBtn");
   if(add) add.addEventListener("click",()=>{
     const first=CATALOG[0].items[0];
@@ -2262,7 +2314,8 @@ function openModal(id){
   editDiscountSynced = !!o.discountSynced;
   editShippingCollected = (o.shippingCollected!=null && o.shippingCollected!=="")? +o.shippingCollected : null;
   editAgg = null;
-  editItems = (o.items||[]).map(it=>({name:it.name,qty:it.qty,price:it.price,spec:it.spec||"",synced:!!it.synced}));
+  editItems = (o.items||[]).map(it=>({name:it.name,qty:it.qty,price:it.price,spec:it.spec||"",synced:!!it.synced,...(it.sizes?{sizes:JSON.parse(JSON.stringify(it.sizes))}:{})}));
+  editSizesOpen = {};
   renderItems();   // shows items; qty/value keep their stored values until items are edited
   editDocs = (o.docs||[]).map(d=>({label:d.label||"",link:d.link||"",...(d.blob?{blob:d.blob}:{})}));
   renderDocs();
@@ -2292,7 +2345,7 @@ async function saveOrder(){
     shipViaWebshop:document.getElementById("f_shipws").checked,
     parcel:{ name:get("f_shipname").trim(), phone:get("f_shipphone").trim(), service:get("f_shipservice"),
       addr:{ line1:get("f_shipline1").trim(), line2:get("f_shipline2").trim(), city:get("f_shipcity").trim(), postal_code:get("f_shippostal").trim(), country:(get("f_shipcountry")||"GB").toUpperCase() } },
-    items:editItems.filter(it=>it.name).map(it=>({name:it.name,qty:+it.qty||0,price:+it.price||0,spec:(it.spec||"").trim(),...(it.synced?{synced:true}:{})})),
+    items:editItems.filter(it=>it.name).map(it=>({name:it.name,qty:+it.qty||0,price:+it.price||0,spec:(it.spec||"").trim(),...(it.synced?{synced:true}:{}),...(!it.synced&&liSizeTotal(it)>0?{sizes:liCleanSizes(it.sizes)}:{})})),
     discount:(()=>{ const d=wsParseDisc(editDiscount); return d? (d.pct!==undefined? d.pct+"%" : d.gbp.toFixed(2)) : ""; })(),
     docs:editDocs.filter(d=>(d.link||"").trim()).map(d=>({label:(d.label||"").trim()||"Document",link:d.link.trim(),...(d.blob?{blob:d.blob}:{})})),
     updated:today()
