@@ -195,3 +195,24 @@ test('R&D: factory samples at the factory join In production (tagged, opens R&D)
   assert.match(disp[0].sub, /^3 pieces to post · since 25\/11\/2026$/);
   assert.equal(r.counts.dispatch, 1);
 });
+
+test('club orders wait for their deal: window-pinned manual orders and open-window deals are not ready to dispatch', () => {
+  const r = T.todayItems({
+    feed: { awaiting: [{ id: 's1', clubHandle: 'bath', club: 'Bath CC', date: '2026-11-20T10:00:00Z' }], dispatched: [] },
+    orders: [
+      order({ id: 'B', club: 'Bath CC', stage: 'order', webshopClub: 'Bath CC' }),        // window open
+      order({ id: 'T', club: 'TAAP', stage: 'production', webshopClub: 'TAAP Racing' }),
+      order({ id: 'D', club: 'Dundee', stage: 'delivery', webshopClub: 'Dundee CC' }),
+    ],
+    manual: [
+      { id: 'm1', manual: true, club: 'TAAP Racing', clubHandle: 'taap', windowId: 'wT', date: '2026-10-01' },   // pinned, deal in production
+      { id: 'm2', manual: true, club: 'Bath CC', clubHandle: 'bath', windowId: 'wB', date: '2026-11-21' },      // pinned, window open
+      { id: 'm3', manual: true, club: 'Dundee CC', clubHandle: 'dundee', windowId: 'wD', date: '2026-11-01' },  // kit back
+    ],
+    windows: { taap: [{ id: 'wT', orderId: 'T', start: '2026-11-10', end: '2026-11-20' }], bath: [{ id: 'wB', orderId: 'B', start: '2026-11-15', end: '2026-12-05' }], dundee: [{ id: 'wD', orderId: 'D' }] },
+  }, NOW);
+  const disp = r.sections.find((s) => s.key === 'dispatch').items;
+  assert.deepEqual(disp.map((x) => x.title), ['Dundee CC']);
+  assert.equal(r.counts.dispatch, 1);
+  assert.match(r.sections.find((s) => s.key === 'production').items.find((x) => x.target.id === 'T').sub, /1 member order waiting$/);
+});

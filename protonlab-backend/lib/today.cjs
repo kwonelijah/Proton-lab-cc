@@ -25,6 +25,7 @@
   'use strict';
   const RULES = { nextSoonDays: 2, windowClosingDays: 3, unpaidAfterDays: 5, stalledAfterDays: 14, productionLateDays: 7 };
   const PROD_STAGES = { factory: 'Factory Processing', production: 'Production' };   // stage → Planner phase title
+  const SHIPPABLE = { delivery: 1, delivered: 1 };   // a club order is ready to dispatch only once its deal's kit is back
   const STALL_EXEMPT = { delivered: 1, factory: 1, production: 1, delivery: 1 };   // waiting on the factory / post is not "stalled"
   const STAGE_NAME = { contact: 'Initial Contact', discuss: 'Discussion', design: 'Design', order: 'Order Window', factory: 'Factory Processing', production: 'In Production', delivery: 'Delivery Processing', delivered: 'Delivered' };
 
@@ -126,6 +127,12 @@
     const dealFor = (o) => {
       if (o.pipelineId) return dealById.get(o.pipelineId) || null;
       if (!isClubOrder(o)) return null;
+      if (o.windowId) {   // manual club-page orders are pinned to a window
+        for (const key of Object.keys(windows)) {
+          const w = (windows[key] || []).find((x) => x && x.id === o.windowId);
+          if (w && w.orderId && dealById.has(w.orderId)) return dealById.get(w.orderId);
+        }
+      }
       const d = (o.date || '').slice(0, 10);
       for (const key of [o.clubHandle, 'name:' + (o.club || '')]) {
         for (const w of (key && windows[key]) || []) {
@@ -140,6 +147,7 @@
     for (const o of ready) {
       const deal = dealFor(o);
       if (deal && PROD_STAGES[deal.stage]) waitingOn.set(deal.id, (waitingOn.get(deal.id) || 0) + 1);
+      else if (deal && !SHIPPABLE[deal.stage]) continue;   // window still open / not yet made — not ready to dispatch
       else readyNow.push(o);
     }
     const plan = (input.planner && input.planner.club) || {};
