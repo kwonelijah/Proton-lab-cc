@@ -841,7 +841,7 @@
   @media (prefers-color-scheme: dark){ .pl-bar{color:#111} .pl-bar .bt[contenteditable="true"]{border-bottom-color:#111} }
   .td-dot{width:9px;height:9px;border-radius:50%;background:var(--td-c,var(--c-grey));flex:0 0 auto}
   .td-k-next{--td-c:var(--c-blue)} .td-k-windows{--td-c:var(--c-orange)} .td-k-owed{--td-c:var(--c-green)}
-  .td-k-unpaid{--td-c:var(--c-red)} .td-k-awaiting{--td-c:var(--c-amber)} .td-k-dispatch{--td-c:var(--c-indigo)}
+  .td-k-unpaid{--td-c:var(--c-red)} .td-k-awaiting{--td-c:var(--c-amber)} .td-k-dispatch{--td-c:var(--c-indigo)} .td-k-production{--td-c:var(--c-teal)}
   .td-k-returns{--td-c:var(--c-purple)} .td-k-invoices{--td-c:var(--c-teal)} .td-k-stalled{--td-c:var(--c-grey)}
   .td-sec h3 .pill{background:color-mix(in srgb,var(--td-c,var(--c-grey)) 14%,transparent);color:var(--td-c,var(--text-data))}
   .td-item.sev-mid,.td-sec > .td-row.sev-mid{box-shadow:inset 3px 0 0 var(--c-amber)}
@@ -5957,7 +5957,7 @@ function renderToday(){
     Promise.all([ (!ws.data && !ws.loading)? wsLoad() : null, (!clubShops)? wsLoadClubs() : null ])
       .finally(()=>{ plTodayLoading = false; if(view==="today") renderToday(); });
   }
-  const r = PLToday.todayItems({ orders, feed: ws.data, manual: manualOrders, clubs: clubShops && clubShops.clubs, windows: clubShopData.windows, unmatchedInvoices: plHealth && plHealth.unmatchedInvoices }, new Date());
+  const r = PLToday.todayItems({ orders, feed: ws.data, manual: manualOrders, clubs: clubShops && clubShops.clubs, windows: clubShopData.windows, planner: plannerData, unmatchedInvoices: plHealth && plHealth.unmatchedInvoices }, new Date());
   const head = `<div class="td-head"><div><div class="proton-eyebrow">${esc(new Date().toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"}))}</div>
       <h2 class="td-title">${r.total? esc(r.summary) : "All clear"}</h2></div>
       ${(ws.loading||plTodayLoading)? `<span class="proton-spec">loading orders…</span>` : ws.error? `<span class="proton-spec" title="${esc(ws.error)}">web-shop orders unavailable</span>` : ""}</div>`;

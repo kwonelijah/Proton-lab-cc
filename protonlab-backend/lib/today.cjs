@@ -12,12 +12,18 @@
    clubs    [{handle, name, windowStart, windowEnd}] from clubs.ts (null if unavailable)
    windows  clubShopData.windows — {<handle|name:x>: [{id,label,start,end}]}
    unmatchedInvoices  [{no, total, client, at}] invoices uploaded from the Mac with no matching deal
+   planner  plannerData {club:{<orderId>:{phases:[{title,start,end}]}}} — stage start + expected end
+   In production (2026-11-30): deals at Factory Processing / In Production, with
+   days in the stage, the Planner phase's end as "due" (amber once past, red 7+
+   days past) and units; club orders (and custom-kit parcels) whose deal is still
+   there are counted on its row instead of under Ready to dispatch.
    Dates are YYYY-MM-DD (UTC), like the dashboard's today(); shown as dd/mm/yyyy
    with no relative words (Elijah, 2026-11-27). */
 (function (root) {
   'use strict';
-  const RULES = { nextSoonDays: 2, windowClosingDays: 3, unpaidAfterDays: 5, stalledAfterDays: 14 };
-  const STALL_EXEMPT = { delivered: 1, production: 1, delivery: 1 };   // waiting on the factory / post is not "stalled"
+  const RULES = { nextSoonDays: 2, windowClosingDays: 3, unpaidAfterDays: 5, stalledAfterDays: 14, productionLateDays: 7 };
+  const PROD_STAGES = { factory: 'Factory Processing', production: 'Production' };   // stage → Planner phase title
+  const STALL_EXEMPT = { delivered: 1, factory: 1, production: 1, delivery: 1 };   // waiting on the factory / post is not "stalled"
   const STAGE_NAME = { contact: 'Initial Contact', discuss: 'Discussion', design: 'Design', order: 'Order Window', factory: 'Factory Processing', production: 'In Production', delivery: 'Delivery Processing', delivered: 'Delivered' };
 
   const ymd = (d) => new Date(d).toISOString().slice(0, 10);
@@ -109,11 +115,51 @@
     sections.push({ key: 'unpaid', title: 'Overdue bank transfers', items: late });
     sections.push({ key: 'awaiting', title: 'Awaiting payment', items: waiting });
 
-    // 4. Ready to dispatch — grouped: retail, then each club
+    // 4. In production — deals with the factory; their club orders wait on them
     const ready = (feed ? feed.awaiting : []).filter((o) => !(o.payment === 'bank-transfer' && !o.paid))
       .concat(manual.filter((o) => o && !o.dispatchedAt));
-    const groups = new Map();
+    const live = orders.filter((o) => o && !o.deleted);
+    const dealById = new Map(live.map((o) => [o.id, o]));
+    const norm = (v) => String(v || '').trim().toLowerCase();
+    const dealFor = (o) => {
+      if (o.pipelineId) return dealById.get(o.pipelineId) || null;
+      if (!isClubOrder(o)) return null;
+      const d = (o.date || '').slice(0, 10);
+      for (const key of [o.clubHandle, 'name:' + (o.club || '')]) {
+        for (const w of (key && windows[key]) || []) {
+          if (w && w.orderId && w.start && w.end && d >= w.start && d <= w.end && dealById.has(w.orderId)) return dealById.get(w.orderId);
+        }
+      }
+      const byName = live.filter((x) => x.stage !== 'delivered' && x.webshopClub && [norm(o.club), norm(o.clubHandle)].includes(norm(x.webshopClub)));
+      return byName.length === 1 ? byName[0] : null;
+    };
+    const waitingOn = new Map();
+    const readyNow = [];
     for (const o of ready) {
+      const deal = dealFor(o);
+      if (deal && PROD_STAGES[deal.stage]) waitingOn.set(deal.id, (waitingOn.get(deal.id) || 0) + 1);
+      else readyNow.push(o);
+    }
+    const plan = (input.planner && input.planner.club) || {};
+    const production = live.filter((o) => PROD_STAGES[o.stage]).map((o) => {
+      const ph = ((plan[o.id] && plan[o.id].phases) || []).find((p) => p && p.title === PROD_STAGES[o.stage]);
+      const since = ph && ph.start && ph.start <= t ? ph.start : String(o.updated || '').slice(0, 10);
+      const due = ph && ph.end ? ph.end : '';
+      const late = due ? daysBetween(due, t) : 0;
+      const n = waitingOn.get(o.id) || 0;
+      const parts = [`${STAGE_NAME[o.stage]}${since ? ` since ${fmt(since)} · ${plural(daysBetween(since, t), 'day')}` : ''}`];
+      if (due) parts.push(late > 0 ? `due ${fmt(due)}, ${plural(late, 'day')} late` : `due ${fmt(due)}`);
+      if (Number(o.qty) > 0) parts.push(plural(Number(o.qty), 'unit'));
+      if (n) parts.push(`${plural(n, 'member order')} waiting`);
+      return { id: 'prod:' + o.id, title: o.club || 'Untitled', sub: parts.join(' · '), late, due,
+        severity: late > RULES.productionLateDays ? 'high' : late > 0 ? 'mid' : 'low', target: { type: 'pipeline', id: o.id } };
+    }).sort((a, b) => (Math.max(0, b.late) - Math.max(0, a.late)) || String(a.due || '9').localeCompare(String(b.due || '9')) || a.title.localeCompare(b.title))
+      .map(({ late, due, ...it }) => it);
+    sections.push({ key: 'production', title: 'In production', items: production });
+
+    // 5. Ready to dispatch — grouped: retail, then each club
+    const groups = new Map();
+    for (const o of readyNow) {
       const club = isClubOrder(o);
       const key = club ? (o.clubHandle || o.club) : '__retail';
       const g = groups.get(key) || { key, title: club ? (o.club || nameOf(o.clubHandle)) : 'Retail (web shop)', n: 0, oldest: null, first: o.id, club };
@@ -144,7 +190,7 @@
     }));
     sections.push({ key: 'invoices', title: 'Invoices to link', items: unmatched });
 
-    // 5. Stalled deals
+    // 6. Stalled deals
     const stalled = orders.filter((o) => o && !STALL_EXEMPT[o.stage] && o.updated && daysBetween(o.updated, t) > RULES.stalledAfterDays)
       .sort((a, b) => a.updated.localeCompare(b.updated))
       .map((o) => ({ id: o.id, title: o.club || 'Untitled', sub: `${STAGE_NAME[o.stage] || o.stage} · no change since ${fmt(o.updated)}`,
@@ -158,7 +204,9 @@
       owed: owed.length,
       unpaid: late.length,
       awaiting: waiting.length,
-      dispatch: ready.length,
+      production: production.length,
+      productionLate: production.filter((x) => x.severity === 'high').length,
+      dispatch: readyNow.length,
       returns: returns.length,
       invoices: unmatched.length,
       stalled: stalled.length,
@@ -169,6 +217,8 @@
     if (counts.windows) parts.push(`${plural(counts.windows, 'window')} closing`);
     if (counts.owed) parts.push(`${counts.owed} owed`);
     if (counts.unpaid) parts.push(`${counts.unpaid} unpaid`);
+    if (counts.production) parts.push(`${counts.production} in production`);
+    if (counts.productionLate) parts.push(`${counts.productionLate} late`);
     if (counts.dispatch) parts.push(`${counts.dispatch} to dispatch`);
     if (counts.returns) parts.push(`${plural(counts.returns, 'return')} due back`);
     if (counts.invoices) parts.push(`${plural(counts.invoices, 'invoice')} to link`);

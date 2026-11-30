@@ -118,3 +118,59 @@ test('no relative date words anywhere', () => {
   const text = JSON.stringify(T.todayItems({ orders }, NOW));
   assert.ok(!/\b(today|tomorrow|yesterday|days ago|in \d+ days)\b/.test(text), text);
 });
+
+test('in production: factory + production deals, planner since/due, amber past due, red 7+ days late', () => {
+  const r = T.todayItems({
+    orders: [
+      order({ id: 'f', club: 'Synergy', stage: 'factory', qty: '16', updated: '2026-11-20' }),
+      order({ id: 'p', club: 'UCL', stage: 'production', qty: '42' }),
+      order({ id: 'q', club: 'Bath', stage: 'production' }),
+      order({ id: 'z', club: 'Old', stage: 'production', updated: '2026-10-01' }),
+      order({ id: 'd', club: 'Done', stage: 'delivery' }),
+    ],
+    planner: { club: {
+      p: { phases: [{ title: 'Production', start: '2026-11-01', end: '2026-11-24' }] },          // 2 days late → mid
+      q: { phases: [{ title: 'Production', start: '2026-10-20', end: '2026-11-10' }] },          // 16 days late → high
+      z: { phases: [{ title: 'Production', start: '2026-12-01', end: '2026-12-28' }] },          // start in future → falls back to updated
+    } },
+  }, NOW);
+  const p = r.sections.find((s) => s.key === 'production').items;
+  assert.deepEqual(p.map((x) => [x.target.id, x.severity]), [['q', 'high'], ['p', 'mid'], ['z', 'low'], ['f', 'low']]);
+  assert.equal(p[1].sub, 'In Production since 01/11/2026 · 25 days · due 24/11/2026, 2 days late · 42 units');
+  assert.equal(p[3].sub, 'Factory Processing since 20/11/2026 · 6 days · 16 units');
+  assert.match(p[2].sub, /^In Production since 01\/10\/2026 · 56 days · due 28\/12\/2026$/);
+  assert.equal(r.counts.production, 4);
+  assert.equal(r.counts.productionLate, 1);
+  assert.match(r.summary, /4 in production · 1 late/);
+  // factory deals are not "stalled"
+  assert.equal(r.sections.find((s) => s.key === 'stalled').items.length, 0);
+});
+
+test('in production: club orders whose deal is with the factory leave Ready to dispatch (window link, name fallback, parcels)', () => {
+  const feed = { awaiting: [
+    { id: 'a1', clubHandle: 'aero', club: 'Aero CC', date: '2026-11-12T10:00:00Z' },   // in window w1 → deal A (production)
+    { id: 'a2', clubHandle: 'aero', club: 'Aero CC', date: '2026-11-25T10:00:00Z' },   // outside window, name fallback → deal A
+    { id: 'e1', clubHandle: 'edi', club: 'Edinburgh Uni', date: '2026-10-31T10:00:00Z' }, // deal E is in delivery → stays ready
+    { id: 'u1', clubHandle: 'ucl', club: 'UCL', date: '2026-11-20T10:00:00Z' },        // no deal → stays ready
+    { id: 'r1', club: '', date: '2026-11-25T10:00:00Z' },                                 // retail → stays ready
+  ], dispatched: [] };
+  const r = T.todayItems({
+    feed,
+    orders: [
+      order({ id: 'A', club: 'Aero (winter)', stage: 'production', webshopClub: 'Aero CC' }),
+      order({ id: 'E', club: 'Edinburgh Uni', stage: 'delivery', webshopClub: 'Edinburgh Uni' }),
+      order({ id: 'K', club: 'Hup CC', stage: 'factory' }),
+    ],
+    manual: [{ id: 'pK', manual: true, pipelineId: 'K', date: '2026-11-20' }, { id: 'm1', manual: true, club: 'Proton Lab', date: '2026-11-24' }],
+    windows: { aero: [{ id: 'w1', orderId: 'A', start: '2026-11-10', end: '2026-11-20' }] },
+  }, NOW);
+  const prod = r.sections.find((s) => s.key === 'production').items;
+  assert.match(prod.find((x) => x.target.id === 'A').sub, /2 member orders waiting$/);
+  assert.match(prod.find((x) => x.target.id === 'K').sub, /1 member order waiting$/);
+  const disp = r.sections.find((s) => s.key === 'dispatch').items;
+  assert.deepEqual(disp.map((x) => x.title).sort(), ['Edinburgh Uni', 'Retail (web shop)', 'UCL'].sort());
+  assert.equal(r.counts.dispatch, 4);   // e1, u1, r1, m1
+  // section order: production sits right before dispatch
+  const keys = r.sections.map((s) => s.key);
+  assert.equal(keys.indexOf('production') + 1, keys.indexOf('dispatch'));
+});

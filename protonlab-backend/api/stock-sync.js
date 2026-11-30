@@ -98,7 +98,7 @@ export async function gatherMorning(now = new Date()) {
     readClubs().then((r) => r.clubs).catch((err) => { console.error('morning: clubs', err?.message); return null; }),
   ]);
   const sec = (k) => state?.sections?.[k]?.data;
-  const today = todayLib.todayItems({ orders: sec('orders'), manual: sec('manual'), windows: sec('clubshops')?.windows, feed, clubs }, now);
+  const today = todayLib.todayItems({ orders: sec('orders'), manual: sec('manual'), windows: sec('clubshops')?.windows, planner: sec('planner'), feed, clubs }, now);
   return { state, feed, clubs, today };
 }
 
