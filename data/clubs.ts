@@ -441,8 +441,8 @@ export const clubs: Club[] = [
     fixedFit: "Men's",
     voucherAmount: 300,
     windowStart: '2026-11-29',
-    windowEnd: '2026-12-06',
-    tagline: 'All prices are sponsored team pricing (please keep pricing confidential).\nOrder window closes **Sunday 6th December**.\nDelivery expected mid January.\nPay by bank transfer — our account details and your payment reference arrive by email when you place your order.\nHave a team voucher? Enter it in your basket.',
+    windowEnd: '2026-12-11',
+    tagline: 'All prices are sponsored team pricing (please keep pricing confidential).\nOrder window closes **Friday 11th December**.\nDelivery expected mid January.\nPay by bank transfer — our account details and your payment reference arrive by email when you place your order.\nHave a team voucher? Enter it in your basket.',
     products: [
       { name: 'SS Roadsuit', handle: 'ss-roadsuit', category: 'lower', price: '£90.00',
         options: [{ label: 'Team', values: ['Elite', 'Dev'] }],

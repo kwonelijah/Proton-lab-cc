@@ -9,7 +9,7 @@
 // Codes are compared case-insensitively, ignoring spaces.
 //
 // TAAP Racing (2026-11-29): seven £300 rider vouchers, one per named rider,
-// paid by the sponsor on one £2,100 invoice. Window closes 6 Dec 2026.
+// paid by the sponsor on one £2,100 invoice. Window closes 11 Dec 2026 (moved from 6 Dec on 2026-11-30).
 // Easy-to-read name codes by Elijah's choice (security is not a concern);
 // each still works once.
 
