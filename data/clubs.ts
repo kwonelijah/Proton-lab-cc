@@ -460,6 +460,10 @@ export const clubs: Club[] = [
         options: [{ label: 'Team', values: ['Elite', 'Dev'] }, { label: 'Length', values: ['Regular', 'Long +2cm'] }],
         image: '/images/clubs/taap-racing/taap-elite-training-bib-shorts-front.jpg?v=2',
         customImages: ['/images/clubs/taap-racing/taap-elite-training-bib-shorts-back.jpg?v=2', '/images/clubs/taap-racing/taap-dev-training-bib-shorts-front.jpg?v=2', '/images/clubs/taap-racing/taap-dev-training-bib-shorts-back.jpg?v=2'] },
+      // One design for both teams, so no Team choice.
+      { name: 'Training Bib Tights', handle: 'training-bib-tights', category: 'lower', price: '£80.00',
+        image: '/images/clubs/taap-racing/taap-training-bib-tights-front.jpg',
+        customImages: ['/images/clubs/taap-racing/taap-training-bib-tights-back.jpg'] },
       { name: 'SS Training Jersey', handle: 'ss-training-jersey', category: 'top', price: '£45.00',
         options: [{ label: 'Team', values: ['Elite', 'Dev'] }, { label: 'Length', values: ['Regular', 'Long +2cm'] }],
         image: '/images/clubs/taap-racing/taap-elite-ss-training-jersey-front.jpg?v=2',

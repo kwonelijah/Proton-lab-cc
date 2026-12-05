@@ -271,6 +271,10 @@
       "university-of-bath-cycling-club": {
         "priceId": "price_1UNDwn3x1N43j1ucYjBhPhHP",
         "unitAmount": 10800
+      },
+      "taap-racing": {
+        "priceId": "price_1UjIaR3x1N43j1ucawEbhMAI",
+        "unitAmount": 8000
       }
     }
   },
